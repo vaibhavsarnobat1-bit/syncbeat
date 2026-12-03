@@ -70,27 +70,83 @@ export function YouTubePlayer({
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const blockWatchTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const joinAlignedVideoRef = useRef<string | null>(null);
+  // Late-join bookkeeping per track: which song we aligned, and whether the iframe
+  // really landed on the shared position (a seek fired before the stream loads is
+  // silently dropped by YouTube, which is what left listeners stuck at 0:00).
+  const joinStateRef = useRef<{ videoId: string | null; settled: boolean; attempts: number }>({
+    videoId: null,
+    settled: false,
+    attempts: 0,
+  });
+  const [isPlayerReady, setIsPlayerReady] = useState(false);
+  const remoteStateRef = useRef(remoteState);
+  remoteStateRef.current = remoteState;
 
   const clearBlockWatch = () => {
     blockWatchTimersRef.current.forEach((t) => clearTimeout(t));
     blockWatchTimersRef.current = [];
   };
 
+  // The freshest shared position the room knows right now.
+  const liveRoomTime = (): number | null => {
+    const anchor = roomTimeRef?.current;
+    if (anchor && anchor.time > 0) {
+      return anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
+    }
+    const remote = remoteStateRef.current;
+    if (remote && typeof remote.currentTime === 'number' && remote.currentTime > 0) {
+      return remote.currentTime + Math.max(0, (Date.now() - (remote.timestamp || Date.now())) / 1000);
+    }
+    return null;
+  };
+
+  // Hop to the room's live position unless we are already there or already fetching it.
+  const reconcileJoin = (p: any, want: number): boolean => {
+    let state = -1;
+    let cur = 0;
+    try {
+      state = p?.getPlayerState?.() ?? -1;
+      cur = p?.getCurrentTime?.() ?? 0;
+    } catch {
+      return false;
+    }
+    const drift = Math.abs(cur - want);
+    if (drift <= 2) return true;
+    if (state === 1 && drift <= 6) return true;
+    if (state === 3) return false;
+    remoteLockUntilRef.current = Date.now() + 2500;
+    lastReportedStateRef.current = 'play';
+    try {
+      p?.seekTo?.(want, true);
+    } catch {}
+    return false;
+  };
+
   // A blocked autoplay looks like UNSTARTED / PAUSED / CUED. BUFFERING is normal on
   // 4G and must never raise the tap overlay — that made playing songs look stuck.
+  // A clock that moved is proof audio is running, whatever the YT state says.
   const watchForAutoplayBlock = (target: any) => {
     clearBlockWatch();
-    [3000, 4500, 6000].forEach((delay) => {
+    const startedAt = (() => {
+      try {
+        return target?.getCurrentTime?.() ?? 0;
+      } catch {
+        return 0;
+      }
+    })();
+    [4000, 6500, 9000].forEach((delay) => {
       const timer = setTimeout(() => {
         if (!isPlayingRef.current) return;
         let st = -1;
+        let cur = startedAt;
         try {
           st = target?.getPlayerState?.() ?? -1;
+          cur = target?.getCurrentTime?.() ?? startedAt;
         } catch {
           return;
         }
         if (st === 1 || st === 3) return;
+        if (Math.abs(cur - startedAt) > 0.3) return;
         if (st === -1 || st === 2 || st === 5) {
           setYtBlocked(true);
           onAutoplayBlocked?.();
@@ -279,23 +335,15 @@ export function YouTubePlayer({
             iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
             iframe.setAttribute('allowfullscreen', 'true');
           }
-          if (isPlaying) {
+          setIsPlayerReady(true);
+          joinStateRef.current = { videoId: currentVideoIdRef.current, settled: false, attempts: 0 };
+          if (isPlayingRef.current) {
             // 🎯 Joining mid-song: hop to the room's live position instead of starting at 0:00
-            const anchor = roomTimeRef?.current;
-            if (anchor && anchor.time > 3) {
-              const target = anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
-              const cur = e.target.getCurrentTime?.() ?? 0;
-              if (Math.abs(cur - target) > 2) {
-                remoteLockUntilRef.current = Date.now() + 3000;
-                lastReportedStateRef.current = 'play';
-                try {
-                  e.target.seekTo(target, true);
-                } catch {}
-              }
-            }
             remoteLockUntilRef.current = Date.now() + 2500;
             lastReportedStateRef.current = 'play';
             try {
+              const want = liveRoomTime();
+              if (want !== null && want >= 3) reconcileJoin(e.target, want);
               e.target.playVideo();
               watchForAutoplayBlock(e.target);
             } catch {
@@ -364,29 +412,42 @@ export function YouTubePlayer({
     };
   }, []);
 
-  // 🎯 Late join alignment: room_state can arrive before the player is ready, so when
-  // playback flips on and the iframe is live, hop to the shared position exactly once.
+  // 🎯 Late-join alignment: room_state can arrive before the player is ready, so keep
+  // re-aligning until the iframe actually sits at the shared spot. A YouTube seek fired
+  // before the stream loads is silently dropped — that is the "stuck at 0:00" bug.
   useEffect(() => {
-    if (!isPlaying || !videoId) return;
+    if (!isPlaying || !videoId || !isPlayerReady) return;
     const p = playerRef.current;
-    if (!p || typeof p.getCurrentTime !== 'function') return;
-    if (joinAlignedVideoRef.current === videoId) return;
-    const anchor = roomTimeRef?.current;
-    if (!anchor || anchor.time < 3) {
-      joinAlignedVideoRef.current = videoId;
-      return;
+    if (!p || typeof p.seekTo !== 'function') return;
+    if (joinStateRef.current.videoId !== videoId) {
+      joinStateRef.current = { videoId, settled: false, attempts: 0 };
     }
-    const target = anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
-    const cur = p.getCurrentTime() ?? 0;
-    joinAlignedVideoRef.current = videoId;
-    if (Math.abs(cur - target) > 2) {
-      remoteLockUntilRef.current = Date.now() + 2500;
-      lastReportedStateRef.current = 'play';
-      try {
-        p.seekTo(target, true);
-      } catch {}
-    }
-  }, [isPlaying, videoId, roomTimeRef]);
+    if (joinStateRef.current.settled) return;
+
+    const attempt = () => {
+      if (!isPlayingRef.current || playerRef.current !== p) return;
+      const st = joinStateRef.current;
+      if (st.videoId !== videoId || st.settled) return;
+      st.attempts += 1;
+      const want = liveRoomTime();
+      if (want === null) {
+        // Room position not known yet — keep trying, but do not spin forever.
+        if (st.attempts >= 10) st.settled = true;
+      } else if (want < 3) {
+        // Song just started, both sides are at the top: nothing to hop to.
+        st.settled = true;
+      } else {
+        st.settled = reconcileJoin(p, want);
+        try {
+          if (p.getPlayerState?.() !== 1) p.playVideo?.();
+        } catch {}
+      }
+    };
+
+    attempt();
+    const timer = setInterval(attempt, 2000);
+    return () => clearInterval(timer);
+  }, [isPlaying, videoId, isPlayerReady]);
 
   // Reactively sync isPlaying boolean with YouTube player
   useEffect(() => {
@@ -427,12 +488,20 @@ export function YouTubePlayer({
         }
       }
     } else if (remoteState.action === 'play') {
-      // ⚡ Mobile-Safe Play: NEVER seek on play event for mobile or listeners!
-      // Seeking on play destroys mobile buffer and creates endless loading circles.
+      // ⚡ Mobile-Safe Play: never re-seek once the join hop is settled — seeking on
+      // play destroys the mobile buffer. Only the one-time join hop may seek here.
       remoteLockUntilRef.current = Date.now() + 800;
       lastReportedStateRef.current = 'play';
+      const p = playerRef.current;
       try {
-        playerRef.current.playVideo();
+        const join = joinStateRef.current;
+        if (join.videoId === currentVideoIdRef.current && !join.settled) {
+          const want = liveRoomTime();
+          if (want !== null && want >= 3) join.settled = reconcileJoin(p, want);
+        }
+      } catch {}
+      try {
+        p.playVideo();
       } catch {}
     } else if (remoteState.action === 'seek') {
       remoteLockUntilRef.current = Date.now() + 800;
@@ -499,6 +568,30 @@ export function YouTubePlayer({
     };
   }, [isPlaying]);
 
+  // 🔔 Overlay safety net: if audio is actually running, never keep asking for a tap.
+  useEffect(() => {
+    if (!ytBlocked || !isPlaying) return;
+    let last = -1;
+    const id = setInterval(() => {
+      let cur = -1;
+      let st = -1;
+      try {
+        cur = playerRef.current?.getCurrentTime?.() ?? -1;
+        st = playerRef.current?.getPlayerState?.() ?? -1;
+      } catch {
+        return;
+      }
+      if (st === 1 || st === 3 || (last >= 0 && cur > last + 0.3)) {
+        setYtBlocked(false);
+        clearBlockWatch();
+        clearInterval(id);
+        return;
+      }
+      last = cur;
+    }, 1000);
+    return () => clearInterval(id);
+  }, [ytBlocked, isPlaying]);
+
   return (
     <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-black group">
       {/* YouTube iframe wrapper */}
@@ -524,21 +617,16 @@ export function YouTubePlayer({
               clearBlockWatch();
               remoteLockUntilRef.current = Date.now() + 3000;
               lastReportedStateRef.current = 'play';
+              const p = playerRef.current;
               try {
-                // Play first, directly inside the user's touch event
-                playerRef.current?.playVideo?.();
-                const cur = playerRef.current?.getCurrentTime?.() ?? 0;
-                const anchor = roomTimeRef?.current;
-                let syncTarget = cur;
-                if (anchor && anchor.time > 0) {
-                  syncTarget = anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
-                } else if (remoteState?.currentTime) {
-                  syncTarget =
-                    remoteState.currentTime + Math.max(0, (Date.now() - (remoteState.timestamp || Date.now())) / 1000);
+                // Align first, then start audio inside this tap: on mobile the tap is
+                // the only moment the browser lets us play, so never lose it to a seek.
+                const want = liveRoomTime();
+                if (want !== null && want >= 3) {
+                  joinStateRef.current = { videoId: currentVideoIdRef.current, settled: false, attempts: 0 };
+                  joinStateRef.current.settled = reconcileJoin(p, want);
                 }
-                if (syncTarget > 0 && Math.abs(cur - syncTarget) > 2) {
-                  playerRef.current?.seekTo?.(syncTarget, true);
-                }
+                p?.playVideo?.();
               } catch {}
             }}
           >
