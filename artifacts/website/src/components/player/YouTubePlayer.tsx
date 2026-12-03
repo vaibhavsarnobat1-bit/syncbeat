@@ -266,7 +266,8 @@ export function YouTubePlayer({
     if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
       if (currentVideoIdRef.current !== videoId) {
         currentVideoIdRef.current = videoId;
-        remoteLockUntilRef.current = Date.now() + 1500;
+        // Cover a slow 4G load: until the new stream starts, state events are noise.
+        remoteLockUntilRef.current = Date.now() + 4000;
         lastReportedStateRef.current = isPlaying ? 'play' : 'pause';
         // Reset any previous embed error for the new video
         setEmbedError(null);
@@ -379,9 +380,15 @@ export function YouTubePlayer({
             if (typeof document !== 'undefined' && document.hidden) {
               return;
             }
+            // 🚫 The mobile freeze bug: while a freshly swapped stream is still
+            // loading, YouTube fires PAUSED (clock still at 0:00). Broadcasting that
+            // paused the whole room at 0:00 for host AND listeners. A pause with zero
+            // playback behind it can never be a real pause tap, so never share it.
+            if (isPlayingRef.current && currentTime < 1) {
+              return;
+            }
             // If inside lock window, echo suppression — don't re-broadcast
             if (Date.now() < remoteLockUntilRef.current) {
-              lastReportedStateRef.current = 'pause';
               return;
             }
             if (lastReportedStateRef.current !== 'pause') {
@@ -568,6 +575,42 @@ export function YouTubePlayer({
     };
   }, [isPlaying]);
 
+  // 🚑 Stuck-at-zero watchdog: the room says "playing" but the stream never produced
+  // a single second (blocked start, dropped seek, dead buffer). Kick it instead of
+  // leaving the song frozen on the first frame until the user reloads.
+  useEffect(() => {
+    if (!isPlaying || !videoId) return;
+    let attempts = 0;
+    const id = setInterval(() => {
+      if (!isPlayingRef.current) return;
+      const p = playerRef.current;
+      if (!p || typeof p.getPlayerState !== 'function') return;
+      let st = -1;
+      let cur = 0;
+      try {
+        st = p.getPlayerState();
+        cur = p.getCurrentTime?.() ?? 0;
+      } catch {
+        return;
+      }
+      // Playing or buffering is healthy — reset the budget.
+      if (st === 1 || st === 3) {
+        attempts = 0;
+        return;
+      }
+      if (attempts >= 15) return;
+      attempts += 1;
+      const want = liveRoomTime();
+      remoteLockUntilRef.current = Date.now() + 1500;
+      lastReportedStateRef.current = 'play';
+      try {
+        if (want !== null && want >= 3 && Math.abs(cur - want) > 2) p.seekTo?.(want, true);
+        p.playVideo?.();
+      } catch {}
+    }, 3000);
+    return () => clearInterval(id);
+  }, [isPlaying, videoId]);
+
   // 🔔 Overlay safety net: if audio is actually running, never keep asking for a tap.
   useEffect(() => {
     if (!ytBlocked || !isPlaying) return;
@@ -744,10 +787,20 @@ export function YouTubePlayer({
             e.preventDefault();
             e.stopPropagation();
             lastReportedStateRef.current = 'play';
-            const cur = playerRef.current?.getCurrentTime?.() ?? 0;
-            onPlay(cur);
-            if (playerRef.current?.playVideo) {
-              playerRef.current.playVideo();
+            const p = playerRef.current;
+            const cur = p?.getCurrentTime?.() ?? 0;
+            // A player that never loaded sits at 0:00; resuming there would move the
+            // whole room back to the start, so hop to where the room really paused.
+            const roomPos = roomTimeRef?.current?.time ?? 0;
+            const pos = cur < 1 && roomPos > 3 ? roomPos : cur;
+            if (pos !== cur) {
+              try {
+                p?.seekTo?.(pos, true);
+              } catch {}
+            }
+            onPlay(pos);
+            if (p?.playVideo) {
+              p.playVideo();
             }
           }}
         >

@@ -869,11 +869,16 @@ export default function RoomPage() {
     if (!activeRoom?.currentTrack) return;
     if (!myCanPause) return;
     const usingDevice = activeRoom.currentTrack.source === 'device';
-    const curTime = usingDevice
-      ? (localAudioEl?.currentTime ?? activeRoom.currentTime ?? 0)
+    const roomPos = activeRoom.currentTime || 0;
+    const localPos = usingDevice
+      ? (localAudioEl?.currentTime ?? roomPos)
       : playerGetTimeRef.current
         ? playerGetTimeRef.current()
-        : (activeRoom.currentTime || 0);
+        : roomPos;
+    // A player that never loaded (blocked/aborted start) reports 0:00. Resuming from
+    // there would drag the whole room back to the start, so hop to the real position.
+    const staleAtZero = !usingDevice && localPos < 1 && roomPos > 3;
+    const curTime = staleAtZero ? roomPos : localPos;
     if (activeRoom.isPlaying) {
       // ⚡ INSTANT 0ms PAUSE ON LOCAL DEVICE
       if (usingDevice) localAudioEl?.pause();
@@ -882,8 +887,12 @@ export default function RoomPage() {
       send({ type: 'pause', currentTime: curTime });
     } else {
       // ⚡ INSTANT 0ms PLAY ON LOCAL DEVICE
-      if (usingDevice) void localAudioEl?.play().catch(() => {});
-      else playerControlRef.current?.playVideo();
+      if (usingDevice) {
+        void localAudioEl?.play().catch(() => {});
+      } else {
+        if (staleAtZero) playerControlRef.current?.seekTo(roomPos);
+        playerControlRef.current?.playVideo();
+      }
       backgroundAudioManager.startKeepAlive();
       send({ type: 'play', currentTime: curTime });
     }
