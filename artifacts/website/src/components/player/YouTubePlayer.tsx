@@ -81,6 +81,9 @@ export function YouTubePlayer({
   const [isPlayerReady, setIsPlayerReady] = useState(false);
   const remoteStateRef = useRef(remoteState);
   remoteStateRef.current = remoteState;
+  // Guards against the mobile pre-load PAUSED handshake being treated as a real pause.
+  const lastPlayCommandAtRef = useRef<number>(0);
+  const lastTrackChangeAtRef = useRef<number>(Date.now());
 
   const clearBlockWatch = () => {
     blockWatchTimersRef.current.forEach((t) => clearTimeout(t));
@@ -182,6 +185,7 @@ export function YouTubePlayer({
         playVideo: () => {
           remoteLockUntilRef.current = Date.now() + 1200;
           lastReportedStateRef.current = 'play';
+          lastPlayCommandAtRef.current = Date.now();
           try {
             playerRef.current?.playVideo?.();
           } catch {}
@@ -266,6 +270,7 @@ export function YouTubePlayer({
     if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
       if (currentVideoIdRef.current !== videoId) {
         currentVideoIdRef.current = videoId;
+        lastTrackChangeAtRef.current = Date.now();
         // Cover a slow 4G load: until the new stream starts, state events are noise.
         remoteLockUntilRef.current = Date.now() + 4000;
         lastReportedStateRef.current = isPlaying ? 'play' : 'pause';
@@ -291,6 +296,7 @@ export function YouTubePlayer({
 
     setEmbedError(null);
     currentVideoIdRef.current = videoId;
+    lastTrackChangeAtRef.current = Date.now();
     wrapperRef.current.innerHTML = '';
     const playerDiv = document.createElement('div');
     wrapperRef.current.appendChild(playerDiv);
@@ -338,10 +344,11 @@ export function YouTubePlayer({
           }
           setIsPlayerReady(true);
           joinStateRef.current = { videoId: currentVideoIdRef.current, settled: false, attempts: 0 };
-          if (isPlayingRef.current) {
+                    if (isPlayingRef.current) {
             // 🎯 Joining mid-song: hop to the room's live position instead of starting at 0:00
             remoteLockUntilRef.current = Date.now() + 2500;
             lastReportedStateRef.current = 'play';
+            lastPlayCommandAtRef.current = Date.now();
             try {
               const want = liveRoomTime();
               if (want !== null && want >= 3) reconcileJoin(e.target, want);
@@ -384,7 +391,9 @@ export function YouTubePlayer({
             // loading, YouTube fires PAUSED (clock still at 0:00). Broadcasting that
             // paused the whole room at 0:00 for host AND listeners. A pause with zero
             // playback behind it can never be a real pause tap, so never share it.
-            if (isPlayingRef.current && currentTime < 1) {
+            const justPlayed = Date.now() - lastPlayCommandAtRef.current < 12000;
+            const justSwapped = Date.now() - lastTrackChangeAtRef.current < 12000;
+            if (isPlayingRef.current && (currentTime < 2 || justPlayed || justSwapped)) {
               return;
             }
             // If inside lock window, echo suppression — don't re-broadcast
@@ -463,6 +472,7 @@ export function YouTubePlayer({
       const state = playerRef.current.getPlayerState();
       if (isPlaying) {
         if (state !== window.YT.PlayerState.PLAYING && state !== window.YT.PlayerState.BUFFERING) {
+          lastPlayCommandAtRef.current = Date.now();
           playerRef.current.playVideo();
         }
       } else {
@@ -497,8 +507,9 @@ export function YouTubePlayer({
     } else if (remoteState.action === 'play') {
       // ⚡ Mobile-Safe Play: never re-seek once the join hop is settled — seeking on
       // play destroys the mobile buffer. Only the one-time join hop may seek here.
-      remoteLockUntilRef.current = Date.now() + 800;
+            remoteLockUntilRef.current = Date.now() + 800;
       lastReportedStateRef.current = 'play';
+      lastPlayCommandAtRef.current = Date.now();
       const p = playerRef.current;
       try {
         const join = joinStateRef.current;
@@ -554,6 +565,7 @@ export function YouTubePlayer({
               try {
                 if (isPlaying && playerRef.current?.getPlayerState?.() === window.YT.PlayerState.BUFFERING) {
                   console.log('[YouTubePlayer] Kickstarting stalled buffer...');
+                  lastPlayCommandAtRef.current = Date.now();
                   playerRef.current.playVideo();
                 }
               } catch {}
@@ -601,8 +613,9 @@ export function YouTubePlayer({
       if (attempts >= 15) return;
       attempts += 1;
       const want = liveRoomTime();
-      remoteLockUntilRef.current = Date.now() + 1500;
+            remoteLockUntilRef.current = Date.now() + 1500;
       lastReportedStateRef.current = 'play';
+      lastPlayCommandAtRef.current = Date.now();
       try {
         if (want !== null && want >= 3 && Math.abs(cur - want) > 2) p.seekTo?.(want, true);
         p.playVideo?.();
@@ -787,6 +800,7 @@ export function YouTubePlayer({
             e.preventDefault();
             e.stopPropagation();
             lastReportedStateRef.current = 'play';
+            lastPlayCommandAtRef.current = Date.now();
             const p = playerRef.current;
             const cur = p?.getCurrentTime?.() ?? 0;
             // A player that never loaded sits at 0:00; resuming there would move the
