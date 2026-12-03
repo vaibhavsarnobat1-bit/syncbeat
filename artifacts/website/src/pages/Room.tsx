@@ -1221,8 +1221,8 @@ export default function RoomPage() {
       />
 
       {/* Header */}
-      <header className="surface-header h-14 border-b flex items-center justify-between px-3 sm:px-4 shrink-0 z-30">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="surface-header h-14 border-b flex items-center justify-between gap-2 px-2 sm:px-4 shrink-0 z-30">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={() => setLocation('/lobby')}
             className="chip-pop p-2 rounded-xl hover:bg-white/5 border border-white/8 shrink-0"
@@ -1260,7 +1260,7 @@ export default function RoomPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Invite tile: code + share + QR in one unit */}
           <ShareRoomTile
             roomName={activeRoom.name || 'Music Room'}
@@ -1283,7 +1283,7 @@ export default function RoomPage() {
               }}
               title={`${members.length} listening — tap to see who`}
             >
-              <div className="flex items-center -space-x-2">
+              <div className="hidden sm:flex items-center -space-x-2">
                 {members.slice(0, 3).map((m) => (
                   <span
                     key={m.userId}

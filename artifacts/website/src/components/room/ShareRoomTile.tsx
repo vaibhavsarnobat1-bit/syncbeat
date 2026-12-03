@@ -110,7 +110,7 @@ export function ShareRoomTile({
         </span>
 
         <div
-          className="relative flex items-stretch gap-1 rounded-[15px] border border-white/10 px-1.5 py-1"
+          className="relative flex items-stretch gap-0.5 sm:gap-1 rounded-[15px] border border-white/10 px-1 sm:px-1.5 py-1"
           style={{
             transformStyle: 'preserve-3d',
             transform: 'translateZ(8px)',
@@ -142,19 +142,19 @@ export function ShareRoomTile({
           {/* ── Code zone ── */}
           <button
             onClick={onShare}
-            className="relative flex flex-col justify-center gap-1 pl-2 pr-2.5 py-0.5"
+            className="relative flex flex-col justify-center gap-1 pl-1.5 pr-2 sm:pl-2 sm:pr-2.5 py-0.5"
             style={{ transform: 'translateZ(16px)', transformStyle: 'preserve-3d' }}
             title="Copy the room code"
             aria-label="Copy room code"
           >
             <span
-              className="flex items-center gap-1 text-[7.5px] font-black uppercase tracking-[0.22em] leading-none"
+              className="hidden sm:flex items-center gap-1 text-[7.5px] font-black uppercase tracking-[0.22em] leading-none"
               style={{ color: copied ? '#5eead4' : `hsl(${accentHue} 60% 62% / 0.8)` }}
             >
               {copied ? <Check className="w-2 h-2" /> : <Link2 className="w-2 h-2" />}
               {copied ? 'Copied to clipboard' : 'Invite pass'}
             </span>
-            <span className="flex items-stretch gap-[2px] text-[11px] leading-none" aria-hidden="true">
+            <span className="flex items-stretch gap-[1px] sm:gap-[2px] text-[9.5px] sm:text-[11px] leading-none" aria-hidden="true">
               {decode.split('').map((c, i) => (
                 <span
                   key={`${i}-${c}`}
@@ -176,13 +176,13 @@ export function ShareRoomTile({
           {/* ── Share ── */}
           <button
             onClick={onShare}
-            className="relative flex flex-col items-center justify-center gap-1 w-[42px] rounded-xl hover:bg-white/[0.07] transition-colors"
+            className="relative hidden sm:flex flex-col items-center justify-center gap-1 w-[42px] rounded-xl hover:bg-white/[0.07] transition-colors"
             style={{ transform: 'translateZ(22px)' }}
             title="Share the invite link"
             aria-label="Share invite link"
           >
             <Share2 className="w-[15px] h-[15px]" style={{ color: accent, filter: `drop-shadow(0 0 6px hsl(${hue} 95% 60% / 0.8))` }} />
-            <span className="text-[7.5px] font-black uppercase tracking-[0.14em] leading-none" style={{ color: accentDim }}>
+            <span className="hidden sm:block text-[7.5px] font-black uppercase tracking-[0.14em] leading-none" style={{ color: accentDim }}>
               Share
             </span>
           </button>
@@ -190,7 +190,7 @@ export function ShareRoomTile({
           {/* ── QR ── */}
           <button
             onClick={() => setQrOpen((v) => !v)}
-            className="relative flex flex-col items-center justify-center gap-1 w-[42px] rounded-xl transition-colors"
+            className="relative flex flex-col items-center justify-center gap-1 w-8 sm:w-[42px] rounded-xl transition-colors"
             style={{
               transform: 'translateZ(22px)',
               background: qrOpen ? `hsl(${accentHue} 90% 60% / 0.14)` : undefined,
