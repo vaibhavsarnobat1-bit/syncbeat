@@ -391,8 +391,8 @@ export function YouTubePlayer({
             // loading, YouTube fires PAUSED (clock still at 0:00). Broadcasting that
             // paused the whole room at 0:00 for host AND listeners. A pause with zero
             // playback behind it can never be a real pause tap, so never share it.
-            const justPlayed = Date.now() - lastPlayCommandAtRef.current < 12000;
-            const justSwapped = Date.now() - lastTrackChangeAtRef.current < 12000;
+            const justPlayed = Date.now() - lastPlayCommandAtRef.current < 30000;
+            const justSwapped = Date.now() - lastTrackChangeAtRef.current < 30000;
             if (isPlayingRef.current && (currentTime < 2 || justPlayed || justSwapped)) {
               return;
             }
