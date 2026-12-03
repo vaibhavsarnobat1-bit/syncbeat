@@ -271,6 +271,10 @@ export function YouTubePlayer({
       if (currentVideoIdRef.current !== videoId) {
         currentVideoIdRef.current = videoId;
         lastTrackChangeAtRef.current = Date.now();
+        // A fresh track must start from the top, never inherit the late-join seek.
+        joinStateRef.current = { videoId, settled: true, attempts: 0 };
+        // Make sure the previous song actually stops before the new one loads.
+        try { playerRef.current?.pauseVideo?.(); } catch {}
         // Cover a slow 4G load: until the new stream starts, state events are noise.
         remoteLockUntilRef.current = Date.now() + 4000;
         lastReportedStateRef.current = isPlaying ? 'play' : 'pause';
