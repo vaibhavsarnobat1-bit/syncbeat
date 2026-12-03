@@ -32,6 +32,8 @@ interface YouTubePlayerProps {
   trackTitle?: string;
   trackThumbnail?: string;
   onAutoplayBlocked?: () => void;
+  /** Freshest known room playback position, used to join mid-song at the right spot */
+  roomTimeRef?: React.MutableRefObject<{ time: number; at: number } | null>;
 }
 
 export function YouTubePlayer({
@@ -51,6 +53,7 @@ export function YouTubePlayer({
   trackTitle,
   trackThumbnail,
   onAutoplayBlocked,
+  roomTimeRef,
 }: YouTubePlayerProps) {
   const playerRef = useRef<any>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -64,6 +67,39 @@ export function YouTubePlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Mobile autoplay block detection
   const [ytBlocked, setYtBlocked] = useState(false);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const blockWatchTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const joinAlignedVideoRef = useRef<string | null>(null);
+
+  const clearBlockWatch = () => {
+    blockWatchTimersRef.current.forEach((t) => clearTimeout(t));
+    blockWatchTimersRef.current = [];
+  };
+
+  // A blocked autoplay looks like UNSTARTED / PAUSED / CUED. BUFFERING is normal on
+  // 4G and must never raise the tap overlay — that made playing songs look stuck.
+  const watchForAutoplayBlock = (target: any) => {
+    clearBlockWatch();
+    [3000, 4500, 6000].forEach((delay) => {
+      const timer = setTimeout(() => {
+        if (!isPlayingRef.current) return;
+        let st = -1;
+        try {
+          st = target?.getPlayerState?.() ?? -1;
+        } catch {
+          return;
+        }
+        if (st === 1 || st === 3) return;
+        if (st === -1 || st === 2 || st === 5) {
+          setYtBlocked(true);
+          onAutoplayBlocked?.();
+          clearBlockWatch();
+        }
+      }, delay);
+      blockWatchTimersRef.current.push(timer);
+    });
+  };
 
   const toggleFullscreen = () => {
     const el = containerRef.current;
@@ -244,19 +280,24 @@ export function YouTubePlayer({
             iframe.setAttribute('allowfullscreen', 'true');
           }
           if (isPlaying) {
+            // 🎯 Joining mid-song: hop to the room's live position instead of starting at 0:00
+            const anchor = roomTimeRef?.current;
+            if (anchor && anchor.time > 3) {
+              const target = anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
+              const cur = e.target.getCurrentTime?.() ?? 0;
+              if (Math.abs(cur - target) > 2) {
+                remoteLockUntilRef.current = Date.now() + 3000;
+                lastReportedStateRef.current = 'play';
+                try {
+                  e.target.seekTo(target, true);
+                } catch {}
+              }
+            }
+            remoteLockUntilRef.current = Date.now() + 2500;
+            lastReportedStateRef.current = 'play';
             try {
               e.target.playVideo();
-              // Mobile Autoplay Policy: if not in PLAYING state after 2s, mobile browser blocked it
-              setTimeout(() => {
-                try {
-                  const st = e.target.getPlayerState?.();
-                  // 1 = PLAYING. If anything else (-1 unstarted, 2 paused, 3 buffering, 5 cued), prompt tap!
-                  if (st !== 1) {
-                    setYtBlocked(true);
-                    onAutoplayBlocked?.();
-                  }
-                } catch {}
-              }, 2000);
+              watchForAutoplayBlock(e.target);
             } catch {
               setYtBlocked(true);
               onAutoplayBlocked?.();
@@ -300,19 +341,9 @@ export function YouTubePlayer({
               remoteLockUntilRef.current = 0;
               onPause(currentTime);
             }
-          } else if (event.data === window.YT.PlayerState.BUFFERING) {
-            // If buffering for more than 3 seconds on mobile, show the tap button to help kickstart
-            const isMobile = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-            if (isMobile && isPlaying) {
-              setTimeout(() => {
-                try {
-                  if (playerRef.current?.getPlayerState?.() === window.YT.PlayerState.BUFFERING) {
-                    setYtBlocked(true);
-                  }
-                } catch {}
-              }, 3000);
-            }
           }
+          // Buffering is NOT an autoplay block — the buffer watchdog kickstarts it silently.
+          // Showing the "Tap to Start Music" overlay here made smoothly playing songs look stuck.
         },
       },
     });
@@ -325,12 +356,37 @@ export function YouTubePlayer({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      clearBlockWatch();
       try {
         playerRef.current?.destroy?.();
         playerRef.current = null;
       } catch {}
     };
   }, []);
+
+  // 🎯 Late join alignment: room_state can arrive before the player is ready, so when
+  // playback flips on and the iframe is live, hop to the shared position exactly once.
+  useEffect(() => {
+    if (!isPlaying || !videoId) return;
+    const p = playerRef.current;
+    if (!p || typeof p.getCurrentTime !== 'function') return;
+    if (joinAlignedVideoRef.current === videoId) return;
+    const anchor = roomTimeRef?.current;
+    if (!anchor || anchor.time < 3) {
+      joinAlignedVideoRef.current = videoId;
+      return;
+    }
+    const target = anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
+    const cur = p.getCurrentTime() ?? 0;
+    joinAlignedVideoRef.current = videoId;
+    if (Math.abs(cur - target) > 2) {
+      remoteLockUntilRef.current = Date.now() + 2500;
+      lastReportedStateRef.current = 'play';
+      try {
+        p.seekTo(target, true);
+      } catch {}
+    }
+  }, [isPlaying, videoId, roomTimeRef]);
 
   // Reactively sync isPlaying boolean with YouTube player
   useEffect(() => {
@@ -385,10 +441,11 @@ export function YouTubePlayer({
       } catch {}
     } else if (remoteState.action === 'sync_tick') {
       // 🔄 CONTINUOUS HEARTBEAT AUTO-ALIGNMENT
-      // On mobile: allow 25s drift so mobile 4G NEVER enters an endless buffering loop!
+      // Both sides must hear the same moment: correct a few seconds of drift, but not so
+      // often that a mobile connection rebuffers on every tick.
       const isMobile = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-      const minDriftThreshold = isMobile ? 25.0 : 8.0;
-      const minThrottleTime = isMobile ? 25000 : 12000;
+      const minDriftThreshold = isMobile ? 3.0 : 2.0;
+      const minThrottleTime = isMobile ? 10000 : 8000;
 
       // NEVER seek while player is currently BUFFERING (state 3) — that causes permanent hang!
       if (isPlaying && state === window.YT.PlayerState.PLAYING) {
@@ -452,7 +509,7 @@ export function YouTubePlayer({
       />
 
       {/* 📱 Mobile Autoplay Blocked Overlay: shown when browser blocks autoplay */}
-      {ytBlocked && !embedError && (
+      {ytBlocked && isPlaying && !embedError && (
         <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center text-center p-4">
           <div className="text-5xl mb-4 animate-bounce">🔊</div>
           <h3 className="text-white font-extrabold text-base mb-2">Tap to Start Music</h3>
@@ -464,16 +521,22 @@ export function YouTubePlayer({
             className="px-6 py-3 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-sm shadow-lg shadow-cyan-500/40 active:scale-95 animate-pulse cursor-pointer"
             onClick={() => {
               setYtBlocked(false);
-              remoteLockUntilRef.current = Date.now() + 2000;
+              clearBlockWatch();
+              remoteLockUntilRef.current = Date.now() + 3000;
               lastReportedStateRef.current = 'play';
               try {
-                // Play first directly within user touch event
+                // Play first, directly inside the user's touch event
                 playerRef.current?.playVideo?.();
                 const cur = playerRef.current?.getCurrentTime?.() ?? 0;
-                const syncTarget = remoteState?.currentTime
-                  ? remoteState.currentTime + Math.max(0, (Date.now() - (remoteState.timestamp || Date.now())) / 1000)
-                  : cur;
-                if (syncTarget > 5 && Math.abs(cur - syncTarget) > 10) {
+                const anchor = roomTimeRef?.current;
+                let syncTarget = cur;
+                if (anchor && anchor.time > 0) {
+                  syncTarget = anchor.time + Math.max(0, (Date.now() - anchor.at) / 1000);
+                } else if (remoteState?.currentTime) {
+                  syncTarget =
+                    remoteState.currentTime + Math.max(0, (Date.now() - (remoteState.timestamp || Date.now())) / 1000);
+                }
+                if (syncTarget > 0 && Math.abs(cur - syncTarget) > 2) {
                   playerRef.current?.seekTo?.(syncTarget, true);
                 }
               } catch {}

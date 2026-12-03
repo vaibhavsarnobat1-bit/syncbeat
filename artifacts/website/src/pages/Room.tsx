@@ -307,6 +307,8 @@ export default function RoomPage() {
   const membersRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playerGetTimeRef = useRef<(() => number) | null>(null);
+  // Freshest known shared position — lets a listener who joins mid-song start at the right spot
+  const roomTimeRef = useRef<{ time: number; at: number } | null>(null);
 
   // Automatically load all offline saved songs from IndexedDB on startup
   useEffect(() => {
@@ -363,6 +365,11 @@ export default function RoomPage() {
 
   const activeRoom = (room || (initialRoom as unknown as RoomState) || fallbackRoom) as RoomState;
   const isHost = activeRoom?.hostUserId === user?.userId;
+
+  // Keep the join anchor current so a late-joining player can seek to the live position
+  useEffect(() => {
+    roomTimeRef.current = { time: activeRoom.currentTime || 0, at: Date.now() };
+  }, [activeRoom.currentTime, activeRoom.currentTrack?.videoId, activeRoom.isPlaying]);
    const myControl = isHost || members.some((m) => m.userId === user?.userId && (m.canChangeSong || m.canPause));
   const myCanPause = isHost || members.some((m) => m.userId === user?.userId && m.canPause);
   const myCanChangeSong = isHost || members.some((m) => m.userId === user?.userId && m.canChangeSong);
@@ -1950,6 +1957,7 @@ export default function RoomPage() {
                       isPlaying={activeRoom.isPlaying}
                       isHost={isHost}
                       remoteState={remotePlayerState}
+                      roomTimeRef={roomTimeRef}
                       onPlay={(time) => send({ type: 'play', currentTime: time })}
                       onPause={(time) => send({ type: 'pause', currentTime: time })}
                       onSeek={(time) => send({ type: 'seek', currentTime: time })}
