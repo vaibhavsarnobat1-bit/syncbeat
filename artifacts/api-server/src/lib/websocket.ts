@@ -250,12 +250,11 @@ export function setupWebSocket(server: Server) {
 
       } else if (msgType === "pause" && canPause) {
         const ct = Math.max(0, Number(data.currentTime) || 0);
-        // Mobile preload handshake: a freshly swapped stream reports PAUSED while
-        // its clock is still ~0:00. Treating that as a real pause froze the whole
-        // room at 0:00 for the host and every listener. Drop it — the client's
-        // stuck-at-zero watchdog keeps the stream (and the room) playing.
-        const justStarted = !!room.currentTrack && (Date.now() - (room.lastSyncAt || 0)) < 20000;
-        if (ct < 0.5 || (justStarted && ct < 3)) {
+        // Drop only the truly spurious mobile-preload PAUSED at ~0:00 (a freshly
+        // swapped stream reports PAUSED while its clock is still ~0:00). A real
+        // user pause always carries a position >= 0.1s, so never block those —
+        // the previous 20s/3s window froze playback ("can't stop/play").
+        if (ct < 0.1) {
           return;
         }
         room.isPlaying = false;

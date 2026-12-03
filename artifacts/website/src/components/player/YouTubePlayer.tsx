@@ -391,9 +391,10 @@ export function YouTubePlayer({
             // loading, YouTube fires PAUSED (clock still at 0:00). Broadcasting that
             // paused the whole room at 0:00 for host AND listeners. A pause with zero
             // playback behind it can never be a real pause tap, so never share it.
-            const justPlayed = Date.now() - lastPlayCommandAtRef.current < 30000;
-            const justSwapped = Date.now() - lastTrackChangeAtRef.current < 30000;
-            if (isPlayingRef.current && (currentTime < 2 || justPlayed || justSwapped)) {
+            // Only the truly spurious near-zero preload pause is dropped; real
+            // pause taps (even right after play) must propagate or playback freezes.
+            const justSwapped = Date.now() - lastTrackChangeAtRef.current < 10000;
+            if (isPlayingRef.current && (currentTime < 0.5 || (justSwapped && currentTime < 2))) {
               return;
             }
             // If inside lock window, echo suppression — don't re-broadcast
