@@ -254,7 +254,7 @@ export function setupWebSocket(server: Server) {
         // its clock is still ~0:00. Treating that as a real pause froze the whole
         // room at 0:00 for the host and every listener. Drop it — the client's
         // stuck-at-zero watchdog keeps the stream (and the room) playing.
-        const justStarted = !!room.currentTrack && (Date.now() - (room.lastSyncAt || 0)) < 8000;
+        const justStarted = !!room.currentTrack && (Date.now() - (room.lastSyncAt || 0)) < 20000;
         if (ct < 0.5 || (justStarted && ct < 3)) {
           return;
         }
