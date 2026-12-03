@@ -703,8 +703,9 @@ export default function RoomPage() {
       setAudioBlocked(false);
       return;
     }
-    const own = localFiles.find((f) => f.mediaId === deviceMediaId);
-    const src = own?.url ? own.url : mediaStreamUrl(inviteCode || '', deviceMediaId);
+    // Always stream the shared copy from the server. Switching between a local
+    // blob URL and the stream URL mid-playback was stopping the audio after ~1s.
+    const src = mediaStreamUrl(inviteCode || '', deviceMediaId);
     if (deviceSrcRef.current !== src) {
       deviceSrcRef.current = src;
       localAudioEl.src = src;
@@ -986,7 +987,7 @@ export default function RoomPage() {
     if (!localAudioEl) return;
     const mediaId = await uploadDeviceSong(file);
     if (!mediaId) return;
-    const src = file.url || mediaStreamUrl(inviteCode || '', mediaId);
+    const src = mediaStreamUrl(inviteCode || '', mediaId);
     deviceSrcRef.current = src;
     localAudioEl.src = src;
     try {
