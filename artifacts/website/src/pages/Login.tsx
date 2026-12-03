@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import {
-  ArrowLeft, Eye, EyeOff, Home as HomeIcon, Link2, Loader2, Sparkles, UserPlus, LogIn, ShieldCheck, Mail, CheckCircle2, RotateCcw, KeyRound
+  ArrowLeft, Eye, EyeOff, Home as HomeIcon, Link2, Loader2, Sparkles, UserPlus, UserRound, LogIn, ShieldCheck, Mail, CheckCircle2, RotateCcw, KeyRound
 } from 'lucide-react';
 import { useAuthStore } from '@/lib/store';
-import { AuthError, loginRequest, registerRequest, forgotPasswordRequest, resetPasswordRequest, resendVerificationRequest, verifyEmailRequest } from '@/lib/authApi';
+import { AuthError, guestLoginRequest, loginRequest, registerRequest, forgotPasswordRequest, resetPasswordRequest, resendVerificationRequest, verifyEmailRequest } from '@/lib/authApi';
 import { BrandMark } from '@/components/BrandMark';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { ElementsBackground } from '@/shaders/elements';
+import '@/shaders/threeui.css';
 
 
 const LAST_USERNAME_KEY = 'sb_last_username';
@@ -44,6 +45,8 @@ export default function Login() {
   const [resetSent, setResetSent] = useState(false);
     const [busy, setBusy] = useState(false);
   const [attemptsLeft, setAttemptsLeft] = useState(3);
+  const [guestName, setGuestName] = useState('');
+  const [guestBusy, setGuestBusy] = useState(false);
   const [nameCheck, setNameCheck] = useState<NameCheck>({ state: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -331,6 +334,24 @@ export default function Login() {
 
   // Clear shared secret fields when switching tabs so a password typed on one
   // tab is never carried over or auto-filled on the other (and vice-versa).
+  const submitGuest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = guestName.trim();
+    if (!name || guestBusy) return;
+    setGuestBusy(true);
+    setError('');
+    setInfo('');
+    try {
+      const session = await guestLoginRequest(name);
+      setSession(session);
+      setLocation(next, { replace: true });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not start your guest session');
+    } finally {
+      setGuestBusy(false);
+    }
+  };
+
   // Clear shared secret fields when switching tabs so a password typed on one
   // tab is never carried over or auto-filled on the other (and vice-versa).
   // Also clear the username so a name typed in Create account is never leaked
@@ -353,13 +374,25 @@ export default function Login() {
   };
 
   return (
-    <div className="relative w-full min-h-screen flex items-center justify-center p-4 overflow-hidden bg-background text-foreground select-none">
-      {/* Animated gradient background - no heavy 3D lib */}
-      <div className="fixed inset-0 z-0 bg-[#070d1c]" aria-hidden="true">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#070d1c] via-[#0a1628] to-[#040810]" />
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-cyan-600/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-blue-900/20 rounded-full blur-3xl" />
+    <div className="relative w-full min-h-screen flex items-center justify-center p-4 overflow-hidden bg-transparent text-foreground select-none">
+      {/* Interactive water animation background (touch/mouse moves ripples) */}
+      <div className="fixed inset-0 z-0 pointer-events-auto" aria-hidden="true">
+        <ElementsBackground
+          variant="water"
+          speed={1}
+          size={1}
+          particleAmount={1}
+          opacity={1}
+          hue={0}
+          saturation={1}
+          brightness={1}
+          style={{ width: '100%', height: '100%', pointerEvents: 'auto' }}
+        />
       </div>
+      <div
+        className="pointer-events-none fixed inset-0 z-[1]"
+        style={{ background: 'linear-gradient(to bottom, rgba(6,7,8,0.55) 0%, transparent 50%, rgba(6,7,8,0.75) 100%)' }}
+      />
 
       <header className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 sm:px-6 py-4 pointer-events-none">
         <div className="pointer-events-auto">
@@ -374,7 +407,6 @@ export default function Login() {
           </button>
         </div>
         <div className="pointer-events-auto flex items-center gap-2.5">
-          <ThemeToggle />
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full surface-header backdrop-blur-xl">
             <BrandMark size={18} title="SyncBeat logo" />
             <span className="text-xs font-semibold tracking-wide text-foreground">SyncBeat</span>
@@ -765,6 +797,40 @@ export default function Login() {
                   </span>
                 </button>
               </form>
+
+              {mode === 'signin' && (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <form onSubmit={submitGuest} className="space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="h-px flex-1 bg-white/10" />
+                      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Guest login</span>
+                      <span className="h-px flex-1 bg-white/10" />
+                    </div>
+                    <p className="text-[11px] text-center text-muted-foreground">No account needed — just enter a name.</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={guestName}
+                        onChange={(e) => { setGuestName(e.target.value.slice(0, 32)); if (error) setError(''); }}
+                        type="text"
+                        id="field-guest-name"
+                        placeholder="Your name"
+                        maxLength={32}
+                        autoComplete="off"
+                        className="min-w-0 flex-1 px-3.5 py-3 rounded-xl field-surface text-sm transition-[color,background-color,border-color,box-shadow,transform]"
+                      />
+                      <button
+                        type="submit"
+                        id="btn-guest-login"
+                        disabled={!guestName.trim() || guestBusy}
+                        className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-foreground hover:bg-white/10 active:scale-[0.99] transition-[color,background-color,border-color,box-shadow,transform] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        {guestBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserRound className="w-3.5 h-3.5" />}
+                        Enter
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
 
               <p className="mt-3.5 text-[11px] text-center text-muted-foreground leading-relaxed">
                 {mode === 'signup'

@@ -68,6 +68,9 @@ export async function registerRequest(
 export const loginRequest = (username: string, password: string) =>
   postJson("/auth/login", { username, password });
 
+export const guestLoginRequest = (name: string) =>
+  postJson("/auth/guest", { name });
+
 export async function verifyEmailRequest(email: string, otp: string): Promise<{ ok: boolean; error?: string; user?: SessionUser }> {
   const res = await fetch("/api/auth/verify-email-otp", {
     method: "POST",
@@ -134,7 +137,11 @@ export async function refreshSession(): Promise<void> {
       return;
     }
     const data = await res.json().catch(() => ({}));
-    if (data?.user) useAuthStore.getState().setSession({ ...data.user, token });
+    if (data?.user) {
+      // Older sessions/older servers carried the id as `id`; everything downstream reads `userId`.
+      const merged = { ...data.user, token } as SessionUser & { id?: string };
+      useAuthStore.getState().setSession({ ...merged, userId: merged.userId || merged.id || "" });
+    }
   } catch {
     /* offline — keep the cached session */
   }

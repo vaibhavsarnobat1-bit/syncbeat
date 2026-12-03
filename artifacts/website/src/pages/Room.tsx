@@ -28,7 +28,6 @@ import { Card3DTilt } from '@/components/3d/Card3DTilt';
 import { TrackDeck } from '@/components/room/TrackDeck';
 import { FlapText } from '@/components/room/FlapText';
 import { ShareRoomTile } from '@/components/room/ShareRoomTile';
-import { ThemeToggle } from '@/components/ThemeToggle';
 
 /** Nebula's home hue — everything else is expressed as a shift away from it. */
 const BASE_HUE = 189;
@@ -201,7 +200,29 @@ const YOUTUBE_TRENDING_SONGS: Array<{ videoId: string; title: string; channel: s
   { videoId: 'YQHsXMglC9A', title: 'Hello', channel: 'Adele', thumbnail: 'https://img.youtube.com/vi/YQHsXMglC9A/hqdefault.jpg', badge: '🥺 Popular' },
   { videoId: 'Umqb9SGs5K8', title: 'Tum Hi Ho', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/Umqb9SGs5K8/hqdefault.jpg', badge: '❤️ Most Played' },
   { videoId: 'H5v3kku4y6Q', title: 'Galliyan', channel: 'Ankit Tiwari', thumbnail: 'https://img.youtube.com/vi/H5v3kku4y6Q/hqdefault.jpg', badge: '🎧 Chill' },
+  { videoId: 'kJQP7kiw5Fk', title: 'Despacito', channel: 'Luis Fonsi', thumbnail: 'https://img.youtube.com/vi/kJQP7kiw5Fk/hqdefault.jpg', badge: '🌎 Global' },
+  { videoId: 'RgKAFK5djSk', title: 'See You Again', channel: 'Wiz Khalifa', thumbnail: 'https://img.youtube.com/vi/RgKAFK5djSk/hqdefault.jpg', badge: '❤️ Popular' },
 ];
+
+// Always show 10 suggestions: API results first, padded with the known-good fallback list
+const TRENDING_SUGGESTION_COUNT = 10;
+function buildTrendingList(apiSongs: SearchResult[]): Array<{ videoId: string; title: string; channel: string; thumbnail: string; badge: string }> {
+  const list: Array<{ videoId: string; title: string; channel: string; thumbnail: string; badge: string }> = [];
+  const seen = new Set<string>();
+  for (const s of apiSongs) {
+    if (!s.videoId || seen.has(s.videoId)) continue;
+    seen.add(s.videoId);
+    list.push({ videoId: s.videoId, title: s.title, channel: s.channel, thumbnail: s.thumbnail, badge: '▶ Trending' });
+    if (list.length >= TRENDING_SUGGESTION_COUNT) return list;
+  }
+  for (const s of YOUTUBE_TRENDING_SONGS) {
+    if (list.length >= TRENDING_SUGGESTION_COUNT) break;
+    if (seen.has(s.videoId)) continue;
+    seen.add(s.videoId);
+    list.push(s);
+  }
+  return list;
+}
 
 export default function RoomPage() {
   const [, params] = useRoute('/room/:inviteCode');
@@ -1240,7 +1261,6 @@ export default function RoomPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <ThemeToggle />
           {/* Invite tile: code + share + QR in one unit */}
           <ShareRoomTile
             roomName={activeRoom.name || 'Music Room'}
@@ -2249,10 +2269,7 @@ export default function RoomPage() {
                     transition={{ duration: 0.25 }}
                     className="divide-y divide-white/5 max-h-[320px] overflow-y-auto scrollbar-hide"
                   >
-                    {(trendingSongs.length > 0
-                      ? trendingSongs.map(s => ({ videoId: s.videoId, title: s.title, channel: s.channel, thumbnail: s.thumbnail, badge: '▶ Trending' }))
-                      : YOUTUBE_TRENDING_SONGS
-                    ).map((s, idx) => (
+                    {buildTrendingList(trendingSongs).map((s, idx) => (
                       <div
                         key={s.videoId}
                         className="row-slide flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.04] group cursor-pointer"

@@ -382,6 +382,32 @@ export async function upsertGoogleUser(sub: string, email: string, displayName: 
   return storedToUser(stored);
 }
 
+export async function createGuestUser(displayNameRaw: string): Promise<AuthUser> {
+  const displayName = String(displayNameRaw ?? "").trim().replace(/\s+/g, " ").slice(0, 32);
+  if (!displayName) throw new Error("Enter your name");
+
+  let username = `guest_${nanoid(10).toLowerCase()}`;
+  while (memUsers.has(username)) username = `guest_${nanoid(10).toLowerCase()}`;
+
+  const stored: StoredUser = {
+    id: nanoid(16),
+    username,
+    displayName,
+    avatarColor: avatarColorFromSeed(username),
+    passHash: "",
+    passSalt: "",
+    role: "user",
+    provider: "guest",
+    email: null,
+    photoUrl: null,
+    createdAt: Date.now(),
+  };
+  memUsers.set(username, stored);
+  memUsersById.set(stored.id, stored);
+  saveStore();
+  return storedToUser(stored);
+}
+
 export async function createSession(userId: string): Promise<string> {
   const token = randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);

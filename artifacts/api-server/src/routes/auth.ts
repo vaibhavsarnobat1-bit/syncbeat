@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
+  createGuestUser,
   createSession,
   getUserById,
   isUsernameAvailable,
@@ -158,6 +159,33 @@ router.post("/register", async (req: Request, res: Response) => {
   }
 });
 
+router.post("/guest", async (req: Request, res: Response) => {
+  const name = String(req.body?.name ?? "").trim();
+  if (!name) {
+    res.status(400).json({ error: "Enter your name" });
+    return;
+  }
+  if (name.length > 32) {
+    res.status(400).json({ error: "Name must be 32 characters or fewer" });
+    return;
+  }
+  if (throttled(`guest:${req.ip}`, 20, 10 * 60 * 1000)) {
+    res.status(429).json({ error: "Too many attempts. Try again in a few minutes." });
+    return;
+  }
+  try {
+    const user = await createGuestUser(name);
+    const payload = await issueToken(user.id);
+    if (!payload) {
+      res.status(500).json({ error: "Could not start your guest session" });
+      return;
+    }
+    res.status(201).json({ user: payload });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Could not start your guest session" });
+  }
+});
+
 router.post("/login", async (req: Request, res: Response) => {
   const username = normalizeUsername(req.body?.username);
   const password = String(req.body?.password ?? "");
@@ -203,7 +231,19 @@ router.post("/logout", async (req: Request, res: Response) => {
 });
 
 router.get("/me", requireAuth, (req: AuthedRequest, res: Response) => {
-  res.json({ user: req.user });
+  // Same shape as `issueToken` — the client keys identity off `userId`, never `id`.
+  const user = req.user!;
+  res.json({
+    user: {
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      avatarColor: user.avatarColor,
+      role: user.role,
+      email: user.email ?? undefined,
+      photoUrl: user.photoUrl ?? undefined,
+    },
+  });
 });
 
 interface GoogleTokenInfo {
