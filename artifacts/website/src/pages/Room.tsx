@@ -370,9 +370,10 @@ export default function RoomPage() {
   useEffect(() => {
     roomTimeRef.current = { time: activeRoom.currentTime || 0, at: Date.now() };
   }, [activeRoom.currentTime, activeRoom.currentTrack?.videoId, activeRoom.isPlaying]);
-   const myControl = isHost || members.some((m) => m.userId === user?.userId && (m.canChangeSong || m.canPause));
-  const myCanPause = isHost || members.some((m) => m.userId === user?.userId && m.canPause);
-  const myCanChangeSong = isHost || members.some((m) => m.userId === user?.userId && m.canChangeSong);
+   const hostOnline = members.some((m) => m.userId === activeRoom.hostUserId);
+   const myControl = isHost || (hostOnline && members.some((m) => m.userId === user?.userId && (m.canChangeSong || m.canPause)));
+  const myCanPause = isHost || (hostOnline && members.some((m) => m.userId === user?.userId && m.canPause));
+  const myCanChangeSong = isHost || (hostOnline && members.some((m) => m.userId === user?.userId && m.canChangeSong));
   // Server closes the socket with this message when the room id no longer resolves,
   // which is the one case where retrying sync is pointless instead of just slow.
   const roomGone = !!wsError && /room not found/i.test(wsError);
@@ -1661,7 +1662,7 @@ export default function RoomPage() {
                     <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 flex items-start gap-2.5">
                       <span className="text-base">👑</span>
                       <p className="text-[11px] text-muted-foreground">
-                        Permissions are granted per-member from the list above. Only the host can manage them.
+Everyone can play/stop/change songs by default. The host can revoke access per member above.
                       </p>
                     </div>
                   </div>

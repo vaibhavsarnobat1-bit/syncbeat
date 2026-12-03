@@ -97,7 +97,10 @@ export function setupWebSocket(server: Server) {
     client.isAlive = true;
 
     const isHost = userId === room.hostUserId;
-    const member: RoomMember = { userId, displayName, avatarColor, joinedAt: Date.now(), canChangeSong: isHost, canPause: isHost };
+    // Everyone who joins gets play/stop/change control by default; the host can
+    // revoke it per member from Room Settings. Control only works while the host
+    // is in the room.
+    const member: RoomMember = { userId, displayName, avatarColor, joinedAt: Date.now(), canChangeSong: true, canPause: true };
     room.members.set(userId, member);
     void recordMembership(roomId, { userId, displayName, avatarColor });
 
@@ -162,8 +165,10 @@ export function setupWebSocket(server: Server) {
       // ── Chat ──
       // Host always has control; members only if the host granted them permission.
       const isHost = userId === room.hostUserId;
-      const canPause = isHost || !!room.members.get(userId)?.canPause;
-      const canChangeSong = isHost || !!room.members.get(userId)?.canChangeSong;
+      // Control is only honoured while the room host is present.
+      const hostPresent = room.members.has(room.hostUserId);
+      const canPause = isHost || (hostPresent && !!room.members.get(userId)?.canPause);
+      const canChangeSong = isHost || (hostPresent && !!room.members.get(userId)?.canChangeSong);
       const serializeMembers = () => Array.from(room.members.values()).map((m) => ({
         userId: m.userId,
         displayName: m.displayName,

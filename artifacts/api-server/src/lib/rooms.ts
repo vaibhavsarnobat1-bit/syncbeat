@@ -40,6 +40,7 @@ export interface Room {
   hostUserId: string;
   createdAt: number;
   members: Map<string, RoomMember>;
+  connectedUserIds: Set<string>;
   messages: ChatMessage[];
   currentTrack: Track | null;
   queue: Track[];
@@ -145,6 +146,7 @@ function rowToRoom(row: Record<string, unknown>): Room {
     hostUserId: row.host_user_id as string,
     createdAt: Number(row.created_at),
     members: new Map(),
+    connectedUserIds: new Set(),
     messages: [],
     currentTrack: row.current_track ? (row.current_track as Track) : null,
     queue: Array.isArray(row.queue) ? (row.queue as Track[]) : [],
@@ -185,6 +187,7 @@ export async function createRoom(name: string, hostUserId: string, _hostDisplayN
     id, name, inviteCode, hostUserId,
     createdAt: Date.now(),
     members: new Map(),
+    connectedUserIds: new Set(),
     messages: [],
     queue: [],
     history: [],
