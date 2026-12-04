@@ -1224,3 +1224,15 @@ html.dark {
   }
 }
 
+/* ── Issue 1: Mobile header — single row, everything fits ── */
+@media (max-width: 639px) {
+  .mobile-hdr { flex-wrap: nowrap !important; }
+  .mobile-hdr-right { width: auto !important; flex-wrap: nowrap !important; min-width: 0; }
+  .mobile-hdr-right > * { min-width: 0; }
+  .mobile-hdr h1 { max-width: 44vw; }
+  /* Shrink invite pill: smaller font, tighter pack, tighter letter spacing */
+  .mobile-hdr .pass-cell { font-size: 8px; }
+  .mobile-hdr .pass-cell + .pass-cell { margin-left: -0.5px; }
+  .mobile-hdr button[aria-label="Copy room code"] { padding-left: 1px; padding-right: 2px; }
+}
+

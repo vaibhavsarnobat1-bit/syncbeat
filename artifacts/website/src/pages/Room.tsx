@@ -1308,7 +1308,7 @@ export default function RoomPage() {
       />
 
       {/* Header */}
-      <header className="surface-header min-h-14 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-2 sm:px-4 py-1 sm:py-0 shrink-0 z-30">
+      <header className="surface-header mobile-hdr min-h-14 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-2 sm:px-4 py-1 sm:py-0 shrink-0 z-30">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={() => setLocation('/lobby')}
@@ -1347,7 +1347,7 @@ export default function RoomPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 w-full sm:w-auto shrink-0">
+        <div className="mobile-hdr-right flex flex-wrap items-center justify-end gap-1 sm:gap-2 w-full sm:w-auto shrink-0">
           {/* Invite tile: code + share + QR in one unit */}
           <ShareRoomTile
             roomName={activeRoom.name || 'Music Room'}
