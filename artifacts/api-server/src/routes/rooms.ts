@@ -61,30 +61,39 @@ router.post(
   requireAuth,
   express.raw({ type: "*/*", limit: `${MAX_MEDIA_BYTES / 1024 + 64}kb` }),
   async (req: AuthedRequest, res: Response) => {
-    const inviteCode = param(req, "inviteCode");
-    const room = await resolveRoom(inviteCode);
-    if (!room) { res.status(404).json({ error: "Room not found" }); return; }
+    try {
+      const inviteCode = param(req, "inviteCode");
+      const room = await resolveRoom(inviteCode);
+      if (!room) { res.status(404).json({ error: "Room not found" }); return; }
 
-    const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    if (data.length === 0) { res.status(400).json({ error: "Empty audio upload" }); return; }
-    if (data.length > MAX_MEDIA_BYTES) {
-      res.status(413).json({ error: "Song must be 10 MB or smaller" });
-      return;
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (data.length === 0) { res.status(400).json({ error: "Empty audio upload" }); return; }
+      if (data.length > MAX_MEDIA_BYTES) {
+        res.status(413).json({ error: "Song must be 10 MB or smaller" });
+        return;
+      }
+
+      // Express already URL-decodes ?title=, so decoding it twice threw a URIError
+      // for names containing "%" and turned a valid upload into a generic failure.
+      const rawTitle = String(req.query.title ?? req.headers["x-title"] ?? "Device Song");
+      let title = rawTitle;
+      try { title = decodeURIComponent(rawTitle); } catch { title = rawTitle; }
+      const mime = String(req.headers["content-type"] ?? "audio/mpeg").split(";")[0];
+      const duration = Number(req.query.duration ?? 0) || 0;
+
+      const meta = await saveMediaFile({
+        roomInviteCode: room.inviteCode,
+        uploaderUserId: req.user!.id,
+        title: title.slice(0, 120),
+        mime: mime.startsWith("audio/") ? mime : "audio/mpeg",
+        duration,
+        data,
+      });
+      res.status(201).json(meta);
+    } catch (err) {
+      console.error("[Rooms] media upload error:", err);
+      res.status(500).json({ error: "Could not save the song on the server" });
     }
-
-    const rawTitle = String(req.query.title ?? req.headers["x-title"] ?? "Device Song").slice(0, 120);
-    const mime = String(req.headers["content-type"] ?? "audio/mpeg").split(";")[0];
-    const duration = Number(req.query.duration ?? 0) || 0;
-
-    const meta = await saveMediaFile({
-      roomInviteCode: room.inviteCode,
-      uploaderUserId: req.user!.id,
-      title: decodeURIComponent(rawTitle),
-      mime: mime.startsWith("audio/") ? mime : "audio/mpeg",
-      duration,
-      data,
-    });
-    res.status(201).json(meta);
   }
 );
 

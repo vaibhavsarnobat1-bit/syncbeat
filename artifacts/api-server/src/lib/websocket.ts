@@ -255,13 +255,9 @@ export function setupWebSocket(server: Server) {
 
       } else if (msgType === "pause" && canPause) {
         const ct = Math.max(0, Number(data.currentTime) || 0);
-        // Drop only the truly spurious mobile-preload PAUSED at ~0:00 (a freshly
-        // swapped stream reports PAUSED while its clock is still ~0:00). A real
-        // user pause always carries a position >= 0.1s, so never block those —
-        // the previous 20s/3s window froze playback ("can't stop/play").
-        if (ct < 0.1) {
-          return;
-        }
+        // Never drop a pause. A pause right after starting always carries ~0:00,
+        // and the old `ct < 0.1` guard swallowed exactly those taps — so the first
+        // pause on a freshly started song did nothing on any device.
         room.isPlaying = false;
         room.currentTime = ct;
         room.lastSyncAt = Date.now();

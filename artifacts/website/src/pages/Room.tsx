@@ -176,8 +176,32 @@ const INSTA_FALLBACK: InstaSong[][] = [
     { videoId: '284Ov7ysnyo', title: 'Channa Mereya', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/284Ov7ysnyo/hqdefault.jpg', badge: '❤️ Trending' },
     { videoId: 'JGwWNGJdvx8', title: 'Shape of You', channel: 'Ed Sheeran', thumbnail: 'https://img.youtube.com/vi/JGwWNGJdvx8/hqdefault.jpg', badge: '🌍 Global' },
     { videoId: 'OPf0YbXqDm0', title: 'Uptown Funk', channel: 'Bruno Mars', thumbnail: 'https://img.youtube.com/vi/OPf0YbXqDm0/hqdefault.jpg', badge: '🕺 Dance' },
+    { videoId: 'YQHsXMglC9A', title: 'Hello', channel: 'Adele', thumbnail: 'https://img.youtube.com/vi/YQHsXMglC9A/hqdefault.jpg', badge: '🥺 Popular' },
+    { videoId: 'Umqb9SGs5K8', title: 'Tum Hi Ho', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/Umqb9SGs5K8/hqdefault.jpg', badge: '❤️ Most Played' },
+    { videoId: 'H5v3kku4y6Q', title: 'Galliyan', channel: 'Ankit Tiwari', thumbnail: 'https://img.youtube.com/vi/H5v3kku4y6Q/hqdefault.jpg', badge: '🎧 Chill' },
+    { videoId: 'kJQP7kiw5Fk', title: 'Despacito', channel: 'Luis Fonsi', thumbnail: 'https://img.youtube.com/vi/kJQP7kiw5Fk/hqdefault.jpg', badge: '🌎 Global' },
+    { videoId: 'RgKAFK5djSk', title: 'See You Again', channel: 'Wiz Khalifa', thumbnail: 'https://img.youtube.com/vi/RgKAFK5djSk/hqdefault.jpg', badge: '❤️ Popular' },
+    { videoId: '8w_yL4U10ig', title: 'Zingaat', channel: 'Ajay-Atul', thumbnail: 'https://img.youtube.com/vi/8w_yL4U10ig/hqdefault.jpg', badge: '🎉 Hot' },
   ],
 ];
+
+/** Always show at least 10 Reels songs: API results first, deduped, padded from the fallback. */
+const INSTA_MIN_COUNT = 10;
+function ensureInstaCount(batches: InstaSong[][]): InstaSong[][] {
+  const flat: InstaSong[] = [];
+  const seen = new Set<string>();
+  const push = (s: InstaSong) => {
+    if (!s?.videoId || seen.has(s.videoId)) return;
+    seen.add(s.videoId);
+    flat.push(s);
+  };
+  for (const b of batches) for (const s of b) push(s);
+  for (const b of INSTA_FALLBACK) {
+    if (flat.length >= INSTA_MIN_COUNT) break;
+    for (const s of b) push(s);
+  }
+  return [flat];
+}
 
 const MUSIC_APPS = [
   {
@@ -233,6 +257,7 @@ export default function RoomPage() {
 
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchDeviceHits, setSearchDeviceHits] = useState<DeviceFile[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -497,13 +522,14 @@ export default function RoomPage() {
   }, []);
 
   // Function to fetch fresh Instagram trending data
-  const fetchInsta = () => {
-    setInstaLoading(true);
+  // `showLoader: false` = background auto-refresh, so the list never blinks on mobile.
+  const fetchInsta = (showLoader = true) => {
+    if (showLoader) setInstaLoading(true);
     fetch('/api/search/insta-trending')
       .then((r) => r.json())
       .then((d) => {
         if (d.batches && d.batches.length > 0) {
-          setInstaBatches(d.batches);
+          setInstaBatches(ensureInstaCount(d.batches));
           setInstaBatch(0);
         }
       })
@@ -516,11 +542,11 @@ export default function RoomPage() {
     fetchInsta();
   }, []);
 
-  // Auto-rotate Instagram trending every 5 minutes (300,000 ms) as requested
+  // Auto-refresh Instagram trending every 1 minute (60,000 ms), without a page reload
   useEffect(() => {
     const interval = setInterval(() => {
-      fetchInsta();
-    }, 300000);
+      fetchInsta(false);
+    }, 60000);
     return () => clearInterval(interval);
   }, []);
 
@@ -735,6 +761,20 @@ export default function RoomPage() {
     };
   }, [localAudioEl, activeRoom?.isPlaying, deviceMediaId]);
 
+  // Bounded auto-retry instead of the old "Tap to Start Sound" button: mobile autoplay
+  // is unblocked by any gesture (handled above), and this keeps trying silently otherwise.
+  useEffect(() => {
+    if (!audioBlocked || !localAudioEl) return;
+    let tries = 0;
+    const id = setInterval(() => {
+      tries += 1;
+      localAudioEl.play().then(() => setAudioBlocked(false)).catch(() => {
+        if (tries >= 6) clearInterval(id);
+      });
+    }, 700);
+    return () => clearInterval(id);
+  }, [audioBlocked, localAudioEl]);
+
   useEffect(() => {
     if (!localAudioEl || !deviceMediaId || !remotePlayerState) return;
     const stamp = remotePlayerState.timestamp || Date.now();
@@ -763,11 +803,21 @@ export default function RoomPage() {
   }, [localAudioEl, deviceMediaId, remotePlayerState, isHost]);
 
   const runSearch = useCallback(async (q: string) => {
-    if (!q.trim()) {
+    const needle = q.trim().toLowerCase();
+    if (!needle) {
       setSearchResults([]);
+      setSearchDeviceHits([]);
       setShowResults(false);
       return;
     }
+    // Room ke Device Songs bhi search me aayein — case-insensitive, partial word match
+    const tokens = needle.split(/\s+/).filter(Boolean);
+    setSearchDeviceHits(
+      localFiles.filter((f) => {
+        const haystack = f.name.toLowerCase().replace(/[_\-]+/g, ' ');
+        return tokens.every((t) => haystack.includes(t));
+      })
+    );
     setIsSearching(true);
     setShowResults(true);
     try {
@@ -779,7 +829,7 @@ export default function RoomPage() {
     } finally {
       setIsSearching(false);
     }
-  }, []);
+  }, [localFiles]);
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -824,6 +874,7 @@ export default function RoomPage() {
       setSyncNote(delivered ? null : 'Song held until sync returns');
       setQuery('');
       setSearchResults([]);
+      setSearchDeviceHits([]);
       setShowResults(false);
     }
   };
@@ -881,7 +932,10 @@ export default function RoomPage() {
     // there would drag the whole room back to the start, so hop to the real position.
     const staleAtZero = !usingDevice && localPos < 1 && roomPos > 3;
     const curTime = staleAtZero ? roomPos : localPos;
-    if (activeRoom.isPlaying) {
+    // Device songs: trust the local <audio> element. Room state lags a broadcast,
+    // so it made the first pause tap a no-op.
+    const shouldPause = usingDevice && localAudioEl ? !localAudioEl.paused : activeRoom.isPlaying;
+    if (shouldPause) {
       // ⚡ INSTANT 0ms PAUSE ON LOCAL DEVICE
       if (usingDevice) localAudioEl?.pause();
       else playerControlRef.current?.pauseVideo();
@@ -946,7 +1000,11 @@ export default function RoomPage() {
 
   const uploadDeviceSong = async (file: DeviceFile): Promise<string | null> => {
     if (file.mediaId) return file.mediaId;
-    if (!inviteCode || !file.blob) return null;
+    if (!inviteCode) return null;
+    if (!file.blob) {
+      setDeviceNote('This song is no longer on this device — add it again');
+      return null;
+    }
     if ((file.size ?? file.blob.size) > MAX_DEVICE_SONG_BYTES) {
       setDeviceNote('Songs over 10 MB are too big to share — pick a smaller file');
       return null;
@@ -963,14 +1021,25 @@ export default function RoomPage() {
         }
       );
       if (!res.ok) {
+        // Surface the real reason instead of one generic line.
+        let detail = '';
+        try {
+          const body = await res.json();
+          detail = String((body as { error?: string })?.error || '');
+        } catch {}
         setDeviceNote(
-          res.status === 413 ? 'That song is above the 10 MB share limit' : 'Upload failed — please try again'
+          res.status === 413
+            ? 'That song is above the 10 MB share limit'
+            : `Upload failed (${res.status})${detail ? ` — ${detail}` : ' — please try again'}`
         );
         return null;
       }
       const meta = (await res.json()) as { id?: string };
       const newId = meta.id;
-      if (!newId) return null;
+      if (!newId) {
+        setDeviceNote('Upload failed — the server did not confirm the song. Please try again.');
+        return null;
+      }
       setLocalFiles((prev) => prev.map((f) => (f.id === file.id ? { ...f, mediaId: newId } : f)));
       return newId;
     } catch {
@@ -1239,7 +1308,7 @@ export default function RoomPage() {
       />
 
       {/* Header */}
-      <header className="surface-header h-14 border-b flex items-center justify-between gap-2 px-2 sm:px-4 shrink-0 z-30">
+      <header className="surface-header min-h-14 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-2 sm:px-4 py-1 sm:py-0 shrink-0 z-30">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={() => setLocation('/lobby')}
@@ -1278,7 +1347,7 @@ export default function RoomPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 w-full sm:w-auto shrink-0">
           {/* Invite tile: code + share + QR in one unit */}
           <ShareRoomTile
             roomName={activeRoom.name || 'Music Room'}
@@ -1809,17 +1878,47 @@ Everyone can play/stop/change songs by default. The host can revoke access per m
                     exit={{ opacity: 0, y: -6 }}
                     className="absolute top-full mt-2 left-0 right-0 bg-[#0b0f1c]/95 backdrop-blur-2xl border border-white/12 rounded-2xl shadow-2xl overflow-hidden max-h-[350px] overflow-y-auto z-40"
                   >
-                    {isSearching ? (
+                    {isSearching && searchDeviceHits.length === 0 ? (
                       <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
                         <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
                         <span className="text-sm">Fetching matched streams...</span>
                       </div>
-                    ) : searchResults.length === 0 ? (
+                    ) : searchResults.length === 0 && searchDeviceHits.length === 0 ? (
                       <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
                         <Music2 className="w-5 h-5" />
                         <span className="text-sm">No match. Try singer name!</span>
                       </div>
                     ) : (
+                      <>
+                      {searchDeviceHits.length > 0 && (
+                        <ul className="border-b border-white/10">
+                          {searchDeviceHits.map((file) => (
+                            <li key={file.id || file.mediaId || file.name} className="border-b border-white/5 last:border-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void playDeviceSong(file);
+                                  setQuery('');
+                                  setSearchResults([]);
+                                  setSearchDeviceHits([]);
+                                  setShowResults(false);
+                                }}
+                                className="row-slide w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-all text-left"
+                              >
+                                <div className="w-14 h-10 rounded-lg border border-white/10 bg-cyan-500/10 flex items-center justify-center shrink-0">
+                                  <Music2 className="w-4 h-4 text-cyan-300" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-semibold truncate text-white/95">{file.name}</p>
+                                  <p className="text-xs text-muted-foreground mt-0.5">Device Song</p>
+                                </div>
+                                <Play className="w-4 h-4 text-cyan-300 fill-cyan-300 shrink-0" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {searchResults.length > 0 && (
                       <ul>
                         {searchResults.map((result) => (
                           <li key={result.videoId} className="border-b border-white/5 last:border-0">
@@ -1863,6 +1962,8 @@ Everyone can play/stop/change songs by default. The host can revoke access per m
                           </li>
                         ))}
                       </ul>
+                      )}
+                      </>
                     )}
                   </motion.div>
                 )}
@@ -1945,17 +2046,7 @@ Everyone can play/stop/change songs by default. The host can revoke access per m
                     <p className="text-[11px] text-muted-foreground mt-1.5">
                       {deviceTrack.uploadedBy ? `From ${deviceTrack.uploadedBy}'s device` : "From a member's device"} · {members.length} {members.length === 1 ? 'person' : 'people'} listening
                     </p>
-                    {audioBlocked ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          localAudioEl?.play().then(() => setAudioBlocked(false)).catch(() => {});
-                        }}
-                        className="mt-3 px-4 py-2 bg-gradient-to-r from-emerald-500 to-cyan-500 text-black font-extrabold text-xs rounded-full shadow-lg shadow-cyan-500/30 flex items-center gap-2 animate-bounce"
-                      >
-                        🔊 Tap to Start Sound (Mobile Audio)
-                      </button>
-                    ) : deviceTrack.uploadedBy && deviceTrack.uploadedBy !== user?.displayName ? (
+                    {deviceTrack.uploadedBy && deviceTrack.uploadedBy !== user?.displayName ? (
                       <p className="text-[10px] text-emerald-400/80 mt-3 font-semibold">
                         Streaming the copy they shared — no file needed on your phone
                       </p>
@@ -2394,15 +2485,7 @@ Everyone can play/stop/change songs by default. The host can revoke access per m
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    // On mobile: show quick guide first, then open picker
-                    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-                    if (isMobile) {
-                      setShowMobileFileGuide(true);
-                    } else {
-                      localFileInputRef.current?.click();
-                    }
-                  }}
+                  onClick={() => localFileInputRef.current?.click()}
                   className="chip-pop flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-400/25 text-[10px] font-bold shrink-0"
                 >
                   🎵 Add Song
@@ -2483,11 +2566,7 @@ Everyone can play/stop/change songs by default. The host can revoke access per m
 
               {localFiles.length === 0 ? (
                 <div
-                  onClick={() => {
-                    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-                    if (isMobile) setShowMobileFileGuide(true);
-                    else localFileInputRef.current?.click();
-                  }}
+                  onClick={() => localFileInputRef.current?.click()}
                   className="py-6 flex flex-col items-center justify-center gap-2 text-white/20 hover:text-white/40 transition-colors cursor-pointer group"
                   style={{ perspective: '700px' }}
                 >

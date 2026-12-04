@@ -186,8 +186,14 @@ router.get("/", async (req, res) => {
   if (!q) { res.status(400).json({ error: "Query required" }); return; }
 
   try {
-    const query = buildQuery(q);
-    const videos = await searchYT(query, 15);
+    // Smart query → raw text → "<q> song": partial words or unusual spellings
+    // (e.g. "eetha") no longer end in an empty result list.
+    const candidates = Array.from(new Set([buildQuery(q), q, `${q} song`]));
+    let videos: { videoId: string; title: string; thumbnail: string; duration: number; channel: string }[] = [];
+    for (const candidate of candidates) {
+      videos = await searchYT(candidate, 15);
+      if (videos.length > 0) break;
+    }
     res.json({ results: videos });
   } catch (err) {
     console.error("YouTube search error:", err);
@@ -225,16 +231,24 @@ router.get("/insta-trending", async (_req, res) => {
     { query: "Shreya Ghoshal beautiful melody songs", badge: "❤️ Love" },
     { query: "Charlie Puth famous hit songs", badge: "✨ Hits" },
   ];
-  // Shuffle and pick 4
-  const BATCH_QUERIES = ALL_QUERIES.sort(() => 0.5 - Math.random()).slice(0, 4);
+  // Shuffle and pick 6 themes (was 4). One failing theme no longer leaves the tab
+  // with a single 4-song batch: the batch is deduped globally and padded client-side.
+  const BATCH_QUERIES = [...ALL_QUERIES].sort(() => 0.5 - Math.random()).slice(0, 6);
 
   try {
+    const seen = new Set<string>();
     const batchResults = await Promise.all(
       BATCH_QUERIES.map(async ({ query, badge }) => {
         try {
-          const songs = await searchYT(query, 5);
-          // Take top 4, attach badge
-          return songs.slice(0, 4).map(s => ({ ...s, badge }));
+          const songs = await searchYT(query, 8);
+          const picks: Array<{ videoId: string; title: string; thumbnail: string; duration: number; channel: string; badge: string }> = [];
+          for (const s of songs) {
+            if (!s.videoId || seen.has(s.videoId)) continue;
+            seen.add(s.videoId);
+            picks.push({ ...s, badge });
+            if (picks.length >= 4) break;
+          }
+          return picks;
         } catch {
           return [];
         }
