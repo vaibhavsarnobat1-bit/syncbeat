@@ -453,6 +453,16 @@ export function YouTubePlayer({
       const st = joinStateRef.current;
       if (st.videoId !== videoId || st.settled) return;
       st.attempts += 1;
+      // Never fight a genuine BUFFERING state (3): calling playVideo there
+      // restarts the fetch and spins forever on slow mobile links. Likewise
+      // stop hopping once the stream is already playing and roughly aligned.
+      let code = -1;
+      try {
+        code = p.getPlayerState?.() ?? -1;
+      } catch {
+        return;
+      }
+      if (code === 3) return;
       const want = liveRoomTime();
       if (want === null) {
         // Room position not known yet — keep trying, but do not spin forever.
@@ -461,9 +471,20 @@ export function YouTubePlayer({
         // Song just started, both sides are at the top: nothing to hop to.
         st.settled = true;
       } else {
+        if (code === 1) {
+          let cur = 0;
+          try {
+            cur = p.getCurrentTime?.() ?? 0;
+          } catch {}
+          if (Math.abs(cur - want) <= 6) {
+            st.settled = true;
+            return;
+          }
+        }
         st.settled = reconcileJoin(p, want);
+        if (!st.settled && st.attempts >= 4) st.settled = true;
         try {
-          if (p.getPlayerState?.() !== 1) p.playVideo?.();
+          if (p.getPlayerState?.() !== 1 && p.getPlayerState?.() !== 3) p.playVideo?.();
         } catch {}
       }
     };
