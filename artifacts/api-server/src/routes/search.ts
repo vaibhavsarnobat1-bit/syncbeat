@@ -125,6 +125,9 @@ const BAD_WORDS = ["jukebox", "nonstop", "audiobox", "1 hour", "2 hours", "3 hou
 const YT_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
+/** Why the last search came back empty — surfaced with `?debug=1`. */
+export const lastSearchDebug: Record<string, unknown> = {};
+
 function extractBalancedJson(source: string, start: number): string | null {
   let depth = 0;
   let inString = false;
@@ -174,10 +177,14 @@ async function searchYouTubeHtml(query: string, limit: number) {
   const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%3D%3D`;
   const res = await fetch(url, {
     headers: { "User-Agent": YT_UA, "Accept-Language": "en-US,en;q=0.9" },
+    signal: AbortSignal.timeout(8000),
   });
+  lastSearchDebug.htmlStatus = res.status;
   if (!res.ok) return [];
   const html = await res.text();
+  lastSearchDebug.htmlBytes = html.length;
   const marker = html.indexOf("ytInitialData");
+  lastSearchDebug.hasInitialData = marker >= 0;
   if (marker < 0) return [];
   const braceStart = html.indexOf("{", marker);
   if (braceStart < 0) return [];
@@ -187,6 +194,7 @@ async function searchYouTubeHtml(query: string, limit: number) {
   const data = JSON.parse(raw);
   const renderers: any[] = [];
   collectVideoRenderers(data, renderers, limit * 2);
+  lastSearchDebug.parsedVideos = renderers.length;
 
   return renderers
     .map((v) => {
@@ -205,6 +213,24 @@ async function searchYouTubeHtml(query: string, limit: number) {
 }
 
 async function searchYT(query: string, limit = 15) {
+  // 0. Fast path: YouTube's own results page. The innertube libraries below get
+  // blocked on some hosts, which is what emptied every search in production.
+  try {
+    const scraped = await searchYouTubeHtml(query, limit * 2);
+    const parsed = scraped
+      .filter((v) => {
+        if (v.duration > 480000) return false;
+        return !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w));
+      })
+      .slice(0, limit);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  } catch (err) {
+    lastSearchDebug.pageError = err instanceof Error ? err.message : String(err);
+    console.warn("[Search] direct page search failed:", err);
+  }
+
   // 1. Primary engine: youtube-sr (fastest, uses YouTube innertube API, handles typos)
   try {
     const srResults = await YouTube.search(query, {
@@ -237,6 +263,7 @@ async function searchYT(query: string, limit = 15) {
       }
     }
   } catch (err) {
+    lastSearchDebug.srError = err instanceof Error ? err.message : String(err);
     console.warn("[Search] youtube-sr failed, attempting ytsr fallback:", err);
   }
 
@@ -259,23 +286,8 @@ async function searchYT(query: string, limit = 15) {
       return parsed;
     }
   } catch (err) {
+    lastSearchDebug.ytsrError = err instanceof Error ? err.message : String(err);
     console.warn("[Search] ytsr fallback failed:", err);
-  }
-
-  // 3. Last resort: read YouTube's own search page and parse its initial data.
-  try {
-    const scraped = await searchYouTubeHtml(query, limit * 2);
-    const parsed = scraped
-      .filter((v) => {
-        if (v.duration > 480000) return false;
-        return !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w));
-      })
-      .slice(0, limit);
-    if (parsed.length > 0) {
-      return parsed;
-    }
-  } catch (err) {
-    console.warn("[Search] direct page search failed:", err);
   }
 
   return [];
@@ -295,7 +307,10 @@ router.get("/", async (req, res) => {
       videos = await searchYT(candidate, 15);
       if (videos.length > 0) break;
     }
-    res.json({ results: videos });
+    res.json({
+      results: videos,
+      ...(req.query.debug === "1" ? { debug: lastSearchDebug } : {}),
+    });
   } catch (err) {
     console.error("YouTube search error:", err);
     res.json({ results: [] });
