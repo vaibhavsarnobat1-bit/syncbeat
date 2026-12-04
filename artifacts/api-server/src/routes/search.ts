@@ -208,10 +208,54 @@ async function searchYouTubeApi(query: string, limit: number) {
   }
 }
 
+// Innertube POST endpoint: no consent/redirect hop, so it works on hosts where the
+// results page bounces (server hosts get stuck in YouTube's consent redirect loop).
+async function searchInnertube(query: string, limit: number) {
+  const res = await fetch("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": YT_UA,
+      "Accept-Language": "en-US,en;q=0.9",
+      Cookie: "SOCS=CAI; CONSENT=YES+cb",
+      "X-Youtube-Client-Name": "1",
+      "X-Youtube-Client-Version": "2.20240101.00.00",
+    },
+    body: JSON.stringify({
+      context: {
+        client: { clientName: "WEB", clientVersion: "2.20240101.00.00", hl: "en", gl: "US" },
+      },
+      query,
+    }),
+    signal: AbortSignal.timeout(9000),
+  });
+  lastSearchDebug.innertubeStatus = res.status;
+  if (!res.ok) return [];
+  const data: any = await res.json();
+  const renderers: any[] = [];
+  collectVideoRenderers(data, renderers, limit * 2);
+  return renderers
+    .map((v) => {
+      const thumbs = v.thumbnail?.thumbnails || [];
+      return {
+        videoId: String(v.videoId || ""),
+        title: v.title?.runs?.[0]?.text || v.title?.simpleText || "",
+        thumbnail: thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+        duration: clockToMs(v.lengthText?.simpleText),
+        channel: v.ownerText?.runs?.[0]?.text || v.longBylineText?.runs?.[0]?.text || "",
+      };
+    })
+    .filter((v) => v.videoId && v.title);
+}
+
 async function searchYouTubeHtml(query: string, limit: number) {
-  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%3D%3D`;
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%3D%3D&hl=en&gl=US`;
   const res = await fetch(url, {
-    headers: { "User-Agent": YT_UA, "Accept-Language": "en-US,en;q=0.9" },
+    headers: {
+      "User-Agent": YT_UA,
+      "Accept-Language": "en-US,en;q=0.9",
+      Cookie: "SOCS=CAI; CONSENT=YES+cb",
+    },
     signal: AbortSignal.timeout(8000),
   });
   lastSearchDebug.htmlStatus = res.status;
@@ -248,6 +292,22 @@ async function searchYouTubeHtml(query: string, limit: number) {
 }
 
 async function searchYT(query: string, limit = 15) {
+  // 0. Innertube POST — no consent redirects, works from server hosts.
+  try {
+    const tube = await searchInnertube(query, limit * 2);
+    const parsed = tube
+      .filter((v) => {
+        if (v.duration > 480000) return false;
+        return !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w));
+      })
+      .slice(0, limit);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  } catch (err) {
+    lastSearchDebug.innertubeError = err instanceof Error ? err.message : String(err);
+  }
+
   // 0. Fast path: YouTube's own results page. The innertube libraries below get
   // blocked on some hosts, which is what emptied every search in production.
   try {
