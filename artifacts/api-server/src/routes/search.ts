@@ -1,7 +1,11 @@
 import { Router, type IRouter } from "express";
-import YouTube from "youtube-sr";
+import YouTubeImport from "youtube-sr";
 // @ts-ignore — ytsr is a CJS module without bundled types
 import ytsr from "ytsr";
+
+// The bundle wraps this CJS package, so `YouTubeImport.search` is unreachable and the
+// real object sits on `.default` — that bug alone made every search return nothing.
+const YouTube: any = (YouTubeImport as any)?.default ?? YouTubeImport;
 
 const router: IRouter = Router();
 
@@ -173,6 +177,37 @@ function clockToMs(text?: string): number {
   return 0;
 }
 
+// Official YouTube Data API v3 — used only when YOUTUBE_API_KEY is configured.
+// It is the one source that keeps working when youtube.com blocks the server host.
+async function searchYouTubeApi(query: string, limit: number) {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) return [];
+  try {
+    const url = new URL("https://www.googleapis.com/youtube/v3/search");
+    url.searchParams.set("part", "snippet");
+    url.searchParams.set("type", "video");
+    url.searchParams.set("maxResults", String(Math.min(Math.max(limit, 1), 25)));
+    url.searchParams.set("q", query);
+    url.searchParams.set("key", key);
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    lastSearchDebug.apiStatus = res.status;
+    if (!res.ok) return [];
+    const data: any = await res.json();
+    return (data.items || [])
+      .map((i: any) => ({
+        videoId: String(i?.id?.videoId || ""),
+        title: String(i?.snippet?.title || ""),
+        thumbnail: String(i?.snippet?.thumbnails?.high?.url || i?.snippet?.thumbnails?.default?.url || ""),
+        duration: 0,
+        channel: String(i?.snippet?.channelTitle || ""),
+      }))
+      .filter((v: any) => v.videoId && v.title);
+  } catch (err) {
+    lastSearchDebug.apiError = err instanceof Error ? err.message : String(err);
+    return [];
+  }
+}
+
 async function searchYouTubeHtml(query: string, limit: number) {
   const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%3D%3D`;
   const res = await fetch(url, {
@@ -229,6 +264,19 @@ async function searchYT(query: string, limit = 15) {
   } catch (err) {
     lastSearchDebug.pageError = err instanceof Error ? err.message : String(err);
     console.warn("[Search] direct page search failed:", err);
+  }
+
+  // 0b. Official API when a key is configured (most reliable hosted option).
+  try {
+    const api = await searchYouTubeApi(query, limit * 2);
+    const parsed = api
+      .filter((v) => !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w)))
+      .slice(0, limit);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  } catch (err) {
+    lastSearchDebug.apiError = err instanceof Error ? err.message : String(err);
   }
 
   // 1. Primary engine: youtube-sr (fastest, uses YouTube innertube API, handles typos)
