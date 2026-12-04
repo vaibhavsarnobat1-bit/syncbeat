@@ -270,7 +270,7 @@ async function searchYT(query: string, limit = 15) {
   try {
     const api = await searchYouTubeApi(query, limit * 2);
     const parsed = api
-      .filter((v) => !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w)))
+      .filter((v: any) => !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w)))
       .slice(0, limit);
     if (parsed.length > 0) {
       return parsed;
@@ -289,7 +289,7 @@ async function searchYT(query: string, limit = 15) {
 
     if (srResults && srResults.length > 0) {
       const parsed = srResults
-        .filter((v) => {
+        .filter((v: any) => {
           if (!v || !v.id || !v.title) return false;
           // Filter out videos longer than 8 minutes (compilations/jukeboxes)
           if (v.duration && (v.duration <= 0 || v.duration > 480000)) return false;
@@ -298,7 +298,7 @@ async function searchYT(query: string, limit = 15) {
           return true;
         })
         .slice(0, limit)
-        .map((v) => ({
+        .map((v: any) => ({
           videoId: v.id!,
           title: v.title!,
           thumbnail: v.thumbnail?.url || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
@@ -451,7 +451,7 @@ router.get("/fallback", async (req, res) => {
     const query = `${cleanTitle} audio lyrics`;
     const videos = await searchYT(query, 8);
     // Exclude the restricted videoId
-    const filtered = videos.filter((v) => v.videoId !== excludeId);
+    const filtered = videos.filter((v: any) => v.videoId !== excludeId);
     res.json({ results: filtered });
   } catch (err) {
     console.error("Fallback search error:", err);
