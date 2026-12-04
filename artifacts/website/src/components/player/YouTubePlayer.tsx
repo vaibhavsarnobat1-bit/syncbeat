@@ -61,6 +61,7 @@ export function YouTubePlayer({
   const [isApiReady, setIsApiReady] = useState(!!window.YT?.Player);
   const remoteLockUntilRef = useRef<number>(0);
   const lastSyncTickSeekRef = useRef<number>(0);
+  const lastAnySeekAtRef = useRef<number>(0);
   const lastReportedStateRef = useRef<'play' | 'pause' | null>(null);
   const currentVideoIdRef = useRef<string>(videoId);
   const [embedError, setEmbedError] = useState<number | null>(null);
@@ -119,6 +120,7 @@ export function YouTubePlayer({
     if (state === 3) return false;
     remoteLockUntilRef.current = Date.now() + 2500;
     lastReportedStateRef.current = 'play';
+    lastAnySeekAtRef.current = Date.now();
     try {
       p?.seekTo?.(want, true);
     } catch {}
@@ -199,6 +201,7 @@ export function YouTubePlayer({
         },
         seekTo: (sec: number) => {
           remoteLockUntilRef.current = Date.now() + 1200;
+          lastAnySeekAtRef.current = Date.now();
           try {
             playerRef.current?.seekTo?.(sec, true);
           } catch {}
@@ -504,6 +507,7 @@ export function YouTubePlayer({
       if (typeof remoteState.currentTime === 'number') {
         const current = playerRef.current.getCurrentTime?.() ?? 0;
         if (Math.abs(current - remoteState.currentTime) > 3.0) {
+          lastAnySeekAtRef.current = Date.now();
           try {
             playerRef.current.seekTo(remoteState.currentTime, true);
           } catch {}
@@ -528,6 +532,7 @@ export function YouTubePlayer({
       } catch {}
     } else if (remoteState.action === 'seek') {
       remoteLockUntilRef.current = Date.now() + 800;
+      lastAnySeekAtRef.current = Date.now();
       try {
         playerRef.current.seekTo(remoteState.currentTime || 0, true);
       } catch {}
@@ -536,11 +541,17 @@ export function YouTubePlayer({
       // Both sides must hear the same moment: correct a few seconds of drift, but not so
       // often that a mobile connection rebuffers on every tick.
       const isMobile = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-      const minDriftThreshold = isMobile ? 3.0 : 2.0;
-      const minThrottleTime = isMobile ? 10000 : 8000;
+      const minDriftThreshold = isMobile ? 4.5 : 2.0;
+      const minThrottleTime = isMobile ? 15000 : 8000;
 
       // NEVER seek while player is currently BUFFERING (state 3) — that causes permanent hang!
-      if (isPlaying && state === window.YT.PlayerState.PLAYING) {
+      // Also pause drift correction for ~12s after any recent seek so a guest isn't
+      // immediately re-seeked into another buffer cycle.
+      if (
+        isPlaying &&
+        state === window.YT.PlayerState.PLAYING &&
+        Date.now() - lastAnySeekAtRef.current > 12000
+      ) {
         const latency = Math.max(0, (Date.now() - (remoteState.timestamp || Date.now())) / 1000);
         const expected = remoteState.currentTime + (latency < 2 ? latency : 0);
         const current = playerRef.current.getCurrentTime?.() ?? 0;
@@ -549,6 +560,7 @@ export function YouTubePlayer({
         if (drift > minDriftThreshold && Date.now() - lastSyncTickSeekRef.current > minThrottleTime) {
           lastSyncTickSeekRef.current = Date.now();
           remoteLockUntilRef.current = Date.now() + 1500;
+          lastAnySeekAtRef.current = Date.now();
           try {
             playerRef.current.seekTo(expected, true);
           } catch {}
@@ -557,19 +569,32 @@ export function YouTubePlayer({
     }
   }, [remoteState, isPlaying]);
 
-  // 🛡️ Mobile Buffer Watchdog: If player is stuck in BUFFERING (state 3) for > 3.5s, kickstart it!
+  // 🛡️ Buffer Watchdog (guests only): never fight a genuine BUFFERING state — kicking
+  // playVideo() there restarts the fetch and loops forever on mobile. Only recover when
+  // the stream is truly stuck (not PLAYING / BUFFERING), at most once per track, and not
+  // right after an intentional seek.
   useEffect(() => {
+    if (isHost) return;
+    let kicked = false;
     let buffTimer: ReturnType<typeof setTimeout> | null = null;
     const interval = setInterval(() => {
       try {
         if (!playerRef.current || typeof playerRef.current.getPlayerState !== 'function') return;
         const st = playerRef.current.getPlayerState();
-        if (isPlaying && st === window.YT.PlayerState.BUFFERING) {
+        if (
+          !kicked &&
+          isPlaying &&
+          st !== window.YT.PlayerState.PLAYING &&
+          st !== window.YT.PlayerState.BUFFERING &&
+          Date.now() - lastAnySeekAtRef.current > 10000 &&
+          Date.now() - lastTrackChangeAtRef.current > 10000
+        ) {
           if (!buffTimer) {
             buffTimer = setTimeout(() => {
               try {
-                if (isPlaying && playerRef.current?.getPlayerState?.() === window.YT.PlayerState.BUFFERING) {
-                  console.log('[YouTubePlayer] Kickstarting stalled buffer...');
+                if (!kicked && isPlaying && playerRef.current?.getPlayerState?.() !== window.YT.PlayerState.BUFFERING) {
+                  kicked = true;
+                  console.log('[YouTubePlayer] Recovering stuck stream...');
                   lastPlayCommandAtRef.current = Date.now();
                   playerRef.current.playVideo();
                 }
@@ -590,7 +615,7 @@ export function YouTubePlayer({
       clearInterval(interval);
       if (buffTimer) clearTimeout(buffTimer);
     };
-  }, [isPlaying]);
+  }, [isPlaying, isHost]);
 
   // 🚑 Stuck-at-zero watchdog: the room says "playing" but the stream never produced
   // a single second (blocked start, dropped seek, dead buffer). Kick it instead of
@@ -616,11 +641,14 @@ export function YouTubePlayer({
         return;
       }
       if (attempts >= 15) return;
+      // Don't hammer playVideo right after a seek or a track change.
+      if (Date.now() - lastAnySeekAtRef.current < 10000 || Date.now() - lastTrackChangeAtRef.current < 10000) return;
       attempts += 1;
       const want = liveRoomTime();
-            remoteLockUntilRef.current = Date.now() + 1500;
+      remoteLockUntilRef.current = Date.now() + 1500;
       lastReportedStateRef.current = 'play';
       lastPlayCommandAtRef.current = Date.now();
+      lastAnySeekAtRef.current = Date.now();
       try {
         if (want !== null && want >= 3 && Math.abs(cur - want) > 2) p.seekTo?.(want, true);
         p.playVideo?.();
@@ -813,6 +841,7 @@ export function YouTubePlayer({
             const roomPos = roomTimeRef?.current?.time ?? 0;
             const pos = cur < 1 && roomPos > 3 ? roomPos : cur;
             if (pos !== cur) {
+              lastAnySeekAtRef.current = Date.now();
               try {
                 p?.seekTo?.(pos, true);
               } catch {}
