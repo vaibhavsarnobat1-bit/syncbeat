@@ -119,6 +119,91 @@ function parseDuration(dur: string | null | undefined): number {
 
 const BAD_WORDS = ["jukebox", "nonstop", "audiobox", "1 hour", "2 hours", "3 hours", "full album", "all songs collection"];
 
+// ── Direct YouTube search-page reader (no library, no API key) ─────────────
+// Both youtube-sr and ytsr get blocked on some hosts, which silently emptied
+// every search in production. YouTube's plain results page still answers.
+const YT_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+function extractBalancedJson(source: string, start: number): string | null {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+function collectVideoRenderers(node: any, out: any[], limit: number): void {
+  if (!node || out.length >= limit) return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectVideoRenderers(item, out, limit);
+    return;
+  }
+  if (typeof node !== "object") return;
+  if (node.videoRenderer && node.videoRenderer.videoId) {
+    out.push(node.videoRenderer);
+    return;
+  }
+  for (const key of Object.keys(node)) collectVideoRenderers(node[key], out, limit);
+}
+
+function clockToMs(text?: string): number {
+  if (!text) return 0;
+  const parts = text.split(":").map(Number);
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 2) return (parts[0] * 60 + parts[1]) * 1000;
+  if (parts.length === 3) return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
+  return 0;
+}
+
+async function searchYouTubeHtml(query: string, limit: number) {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIQAQ%3D%3D`;
+  const res = await fetch(url, {
+    headers: { "User-Agent": YT_UA, "Accept-Language": "en-US,en;q=0.9" },
+  });
+  if (!res.ok) return [];
+  const html = await res.text();
+  const marker = html.indexOf("ytInitialData");
+  if (marker < 0) return [];
+  const braceStart = html.indexOf("{", marker);
+  if (braceStart < 0) return [];
+  const raw = extractBalancedJson(html, braceStart);
+  if (!raw) return [];
+
+  const data = JSON.parse(raw);
+  const renderers: any[] = [];
+  collectVideoRenderers(data, renderers, limit * 2);
+
+  return renderers
+    .map((v) => {
+      const thumbs = v.thumbnail?.thumbnails || [];
+      return {
+        videoId: String(v.videoId || ""),
+        title: v.title?.runs?.[0]?.text || v.title?.simpleText || "",
+        thumbnail:
+          thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+        duration: clockToMs(v.lengthText?.simpleText),
+        channel:
+          v.ownerText?.runs?.[0]?.text || v.longBylineText?.runs?.[0]?.text || "",
+      };
+    })
+    .filter((v) => v.videoId && v.title);
+}
+
 async function searchYT(query: string, limit = 15) {
   // 1. Primary engine: youtube-sr (fastest, uses YouTube innertube API, handles typos)
   try {
@@ -175,6 +260,22 @@ async function searchYT(query: string, limit = 15) {
     }
   } catch (err) {
     console.warn("[Search] ytsr fallback failed:", err);
+  }
+
+  // 3. Last resort: read YouTube's own search page and parse its initial data.
+  try {
+    const scraped = await searchYouTubeHtml(query, limit * 2);
+    const parsed = scraped
+      .filter((v) => {
+        if (v.duration > 480000) return false;
+        return !BAD_WORDS.some((w) => v.title.toLowerCase().includes(w));
+      })
+      .slice(0, limit);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  } catch (err) {
+    console.warn("[Search] direct page search failed:", err);
   }
 
   return [];
