@@ -60,6 +60,9 @@ export function YouTubePlayer({
   const containerRef = useRef<HTMLDivElement>(null);
   const [isApiReady, setIsApiReady] = useState(!!window.YT?.Player);
   const remoteLockUntilRef = useRef<number>(0);
+  // Dedicated lock ONLY for remote/imperative pause echoes so play/seek/sync_tick/track_change
+  // can never swallow a user's real Pause tap.
+  const remotePauseLockUntilRef = useRef<number>(0);
   const lastSyncTickSeekRef = useRef<number>(0);
   const lastAnySeekAtRef = useRef<number>(0);
   const lastReportedStateRef = useRef<'play' | 'pause' | null>(null);
@@ -194,6 +197,7 @@ export function YouTubePlayer({
         },
         pauseVideo: () => {
           remoteLockUntilRef.current = Date.now() + 1200;
+          remotePauseLockUntilRef.current = Date.now() + 1200;
           lastReportedStateRef.current = 'pause';
           try {
             playerRef.current?.pauseVideo?.();
@@ -400,16 +404,16 @@ export function YouTubePlayer({
             // paused the whole room at 0:00 for host AND listeners. A pause with zero
             // playback behind it can never be a real pause tap, so never share it.
             // Only the truly spurious near-zero preload pause is dropped; real
-            // pause taps (even right after play) must propagate or playback freezes.
-            const justSwapped = Date.now() - lastTrackChangeAtRef.current < 10000;
-            if (isPlayingRef.current && (currentTime < 0.5 || (justSwapped && currentTime < 2))) {
+            // pause taps (even right after track change, play, seek, or sync_tick)
+            // must ALWAYS propagate to every member in the room.
+            if (isPlayingRef.current && currentTime < 0.5) {
               return;
             }
-            // If inside lock window, echo suppression — don't re-broadcast
-            if (Date.now() < remoteLockUntilRef.current) {
+            // Only suppress echoes of a pause WE just received/issued remotely.
+            if (Date.now() < remotePauseLockUntilRef.current) {
               return;
             }
-            if (lastReportedStateRef.current !== 'pause') {
+            if (isPlayingRef.current || lastReportedStateRef.current !== 'pause') {
               lastReportedStateRef.current = 'pause';
               remoteLockUntilRef.current = 0;
               onPause(currentTime);
@@ -521,6 +525,7 @@ export function YouTubePlayer({
     if (remoteState.action === 'pause') {
       // 1. Immediately cut audio & pause with 0ms delay on all devices
       remoteLockUntilRef.current = Date.now() + 1000;
+      remotePauseLockUntilRef.current = Date.now() + 1000;
       lastReportedStateRef.current = 'pause';
       try {
         playerRef.current.pauseVideo();
