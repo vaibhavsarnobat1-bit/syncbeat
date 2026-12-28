@@ -86,7 +86,7 @@ export function ShareRoomTile({
       style={{ '--pass-hue': String(hue), perspective: '900px' } as React.CSSProperties}
     >
       <div
-        className="relative"
+        className="relative pass-float-layer"
         style={{
           transformStyle: 'preserve-3d',
           animation: 'pass-float 9s ease-in-out infinite',
@@ -96,7 +96,7 @@ export function ShareRoomTile({
         {/* Spinning beam edge — a light source orbiting behind the pass */}
         <span className="absolute -inset-[1.5px] overflow-hidden rounded-[16px] pointer-events-none" aria-hidden="true">
           <span
-            className="absolute left-1/2 top-1/2 w-[240%] aspect-square opacity-70 transition-opacity duration-500 group-hover:opacity-100"
+            className="pass-beam-layer absolute left-1/2 top-1/2 w-[240%] aspect-square opacity-70 transition-opacity duration-500 group-hover:opacity-100"
             style={{
               transform: 'translate(-50%, -50%)',
               animation: 'pass-beam 6.5s linear infinite',
@@ -131,7 +131,7 @@ export function ShareRoomTile({
           {/* Slow holographic scan sweep */}
           <span className="absolute inset-0 overflow-hidden rounded-[15px] pointer-events-none" aria-hidden="true">
             <span
-              className="absolute top-0 bottom-0 w-[26%]"
+              className="pass-scan-layer absolute top-0 bottom-0 w-[26%]"
               style={{
                 background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent)',
                 animation: 'pass-scan 5.2s ease-in-out infinite',
@@ -142,19 +142,19 @@ export function ShareRoomTile({
           {/* ── Code zone ── */}
           <button
             onClick={onShare}
-            className="relative flex flex-col justify-center gap-1 pl-1.5 pr-2 sm:pl-2 sm:pr-2.5 py-0.5"
+            className="relative flex flex-col justify-center gap-1 pl-2 pr-2.5 py-0.5"
             style={{ transform: 'translateZ(16px)', transformStyle: 'preserve-3d' }}
             title="Copy the room code"
             aria-label="Copy room code"
           >
             <span
-              className="hidden sm:flex items-center gap-1 text-[7.5px] font-black uppercase tracking-[0.22em] leading-none"
+              className="flex items-center gap-1 text-[7.5px] font-black uppercase tracking-[0.22em] leading-none"
               style={{ color: copied ? '#5eead4' : `hsl(${accentHue} 60% 62% / 0.8)` }}
             >
               {copied ? <Check className="w-2 h-2" /> : <Link2 className="w-2 h-2" />}
               {copied ? 'Copied to clipboard' : 'Invite pass'}
             </span>
-            <span className="flex items-stretch gap-[1px] sm:gap-[2px] text-[9.5px] sm:text-[11px] leading-none" aria-hidden="true">
+            <span className="flex items-stretch gap-[2px] text-[10.5px] sm:text-[11px] leading-none" aria-hidden="true">
               {decode.split('').map((c, i) => (
                 <span
                   key={`${i}-${c}`}
@@ -176,13 +176,13 @@ export function ShareRoomTile({
           {/* ── Share ── */}
           <button
             onClick={onShare}
-            className="relative hidden sm:flex flex-col items-center justify-center gap-1 w-[42px] rounded-xl hover:bg-white/[0.07] transition-colors"
+            className="relative flex flex-col items-center justify-center gap-1 w-[40px] sm:w-[42px] rounded-xl hover:bg-white/[0.07] transition-colors"
             style={{ transform: 'translateZ(22px)' }}
             title="Share the invite link"
             aria-label="Share invite link"
           >
-            <Share2 className="w-[15px] h-[15px]" style={{ color: accent, filter: `drop-shadow(0 0 6px hsl(${hue} 95% 60% / 0.8))` }} />
-            <span className="hidden sm:block text-[7.5px] font-black uppercase tracking-[0.14em] leading-none" style={{ color: accentDim }}>
+            <Share2 className="w-[14px] h-[14px] sm:w-[15px] sm:h-[15px]" style={{ color: accent, filter: `drop-shadow(0 0 6px hsl(${hue} 95% 60% / 0.8))` }} />
+            <span className="text-[7px] sm:text-[7.5px] font-black uppercase tracking-[0.14em] leading-none" style={{ color: accentDim }}>
               Share
             </span>
           </button>
@@ -190,7 +190,7 @@ export function ShareRoomTile({
           {/* ── QR ── */}
           <button
             onClick={() => setQrOpen((v) => !v)}
-            className="relative flex flex-col items-center justify-center gap-1 w-8 sm:w-[42px] rounded-xl transition-colors"
+            className="relative flex flex-col items-center justify-center gap-1 w-[38px] sm:w-[42px] rounded-xl transition-colors"
             style={{
               transform: 'translateZ(22px)',
               background: qrOpen ? `hsl(${accentHue} 90% 60% / 0.14)` : undefined,

@@ -173,15 +173,15 @@ type InstaSong = { videoId: string; title: string; channel: string; thumbnail: s
 const INSTA_FALLBACK: InstaSong[][] = [
   [
     { videoId: 'W1S9AbHpWFY', title: 'Kesariya (Lyrics)', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/W1S9AbHpWFY/hqdefault.jpg', badge: '🔥 #1 Reels' },
-    { videoId: '284Ov7ysnyo', title: 'Channa Mereya', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/284Ov7ysnyo/hqdefault.jpg', badge: '❤️ Trending' },
+    { videoId: 'cNI9akBV0TE', title: 'Channa Mereya', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/cNI9akBV0TE/hqdefault.jpg', badge: '❤️ Trending' },
     { videoId: 'JGwWNGJdvx8', title: 'Shape of You', channel: 'Ed Sheeran', thumbnail: 'https://img.youtube.com/vi/JGwWNGJdvx8/hqdefault.jpg', badge: '🌍 Global' },
     { videoId: 'OPf0YbXqDm0', title: 'Uptown Funk', channel: 'Bruno Mars', thumbnail: 'https://img.youtube.com/vi/OPf0YbXqDm0/hqdefault.jpg', badge: '🕺 Dance' },
     { videoId: 'YQHsXMglC9A', title: 'Hello', channel: 'Adele', thumbnail: 'https://img.youtube.com/vi/YQHsXMglC9A/hqdefault.jpg', badge: '🥺 Popular' },
-    { videoId: 'Umqb9SGs5K8', title: 'Tum Hi Ho', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/Umqb9SGs5K8/hqdefault.jpg', badge: '❤️ Most Played' },
+    { videoId: 'IJq0yyWug1k', title: 'Tum Hi Ho', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/IJq0yyWug1k/hqdefault.jpg', badge: '❤️ Most Played' },
     { videoId: 'H5v3kku4y6Q', title: 'Galliyan', channel: 'Ankit Tiwari', thumbnail: 'https://img.youtube.com/vi/H5v3kku4y6Q/hqdefault.jpg', badge: '🎧 Chill' },
     { videoId: 'kJQP7kiw5Fk', title: 'Despacito', channel: 'Luis Fonsi', thumbnail: 'https://img.youtube.com/vi/kJQP7kiw5Fk/hqdefault.jpg', badge: '🌎 Global' },
     { videoId: 'RgKAFK5djSk', title: 'See You Again', channel: 'Wiz Khalifa', thumbnail: 'https://img.youtube.com/vi/RgKAFK5djSk/hqdefault.jpg', badge: '❤️ Popular' },
-    { videoId: '8w_yL4U10ig', title: 'Zingaat', channel: 'Ajay-Atul', thumbnail: 'https://img.youtube.com/vi/8w_yL4U10ig/hqdefault.jpg', badge: '🎉 Hot' },
+    { videoId: '2gcsgfzqN8k', title: 'Zingaat', channel: 'Ajay-Atul', thumbnail: 'https://img.youtube.com/vi/2gcsgfzqN8k/hqdefault.jpg', badge: '🎉 Hot' },
   ],
 ];
 
@@ -217,12 +217,12 @@ const MUSIC_APPS = [
 // YouTube Trending fallback (shown when API data not loaded)
 const YOUTUBE_TRENDING_SONGS: Array<{ videoId: string; title: string; channel: string; thumbnail: string; badge: string }> = [
   { videoId: 'OPf0YbXqDm0', title: 'Uptown Funk', channel: 'Bruno Mars', thumbnail: 'https://img.youtube.com/vi/OPf0YbXqDm0/hqdefault.jpg', badge: '▶ #1 Today' },
-  { videoId: 'jGTQFMOmBEc', title: 'Kesariya', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/jGTQFMOmBEc/hqdefault.jpg', badge: '🔥 Trending' },
+  { videoId: 'BddP6PYo2gs', title: 'Kesariya', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/BddP6PYo2gs/hqdefault.jpg', badge: '🔥 Trending' },
   { videoId: 'JGwWNGJdvx8', title: 'Shape of You', channel: 'Ed Sheeran', thumbnail: 'https://img.youtube.com/vi/JGwWNGJdvx8/hqdefault.jpg', badge: '📈 Rising' },
-  { videoId: '8w_yL4U10ig', title: 'Zingaat', channel: 'Ajay-Atul', thumbnail: 'https://img.youtube.com/vi/8w_yL4U10ig/hqdefault.jpg', badge: '🎉 Hot' },
-  { videoId: 'Yykjpe592L4', title: 'Hymn for the Weekend', channel: 'Coldplay', thumbnail: 'https://img.youtube.com/vi/Yykjpe592L4/hqdefault.jpg', badge: '🌍 Global' },
+  { videoId: '2gcsgfzqN8k', title: 'Zingaat', channel: 'Ajay-Atul', thumbnail: 'https://img.youtube.com/vi/2gcsgfzqN8k/hqdefault.jpg', badge: '🎉 Hot' },
+  { videoId: 'QtXby3twMmI', title: 'Adventure of a Lifetime', channel: 'Coldplay', thumbnail: 'https://img.youtube.com/vi/QtXby3twMmI/hqdefault.jpg', badge: '🌍 Global' },
   { videoId: 'YQHsXMglC9A', title: 'Hello', channel: 'Adele', thumbnail: 'https://img.youtube.com/vi/YQHsXMglC9A/hqdefault.jpg', badge: '🥺 Popular' },
-  { videoId: 'Umqb9SGs5K8', title: 'Tum Hi Ho', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/Umqb9SGs5K8/hqdefault.jpg', badge: '❤️ Most Played' },
+  { videoId: 'IJq0yyWug1k', title: 'Tum Hi Ho', channel: 'Arijit Singh', thumbnail: 'https://img.youtube.com/vi/IJq0yyWug1k/hqdefault.jpg', badge: '❤️ Most Played' },
   { videoId: 'H5v3kku4y6Q', title: 'Galliyan', channel: 'Ankit Tiwari', thumbnail: 'https://img.youtube.com/vi/H5v3kku4y6Q/hqdefault.jpg', badge: '🎧 Chill' },
   { videoId: 'kJQP7kiw5Fk', title: 'Despacito', channel: 'Luis Fonsi', thumbnail: 'https://img.youtube.com/vi/kJQP7kiw5Fk/hqdefault.jpg', badge: '🌎 Global' },
   { videoId: 'RgKAFK5djSk', title: 'See You Again', channel: 'Wiz Khalifa', thumbnail: 'https://img.youtube.com/vi/RgKAFK5djSk/hqdefault.jpg', badge: '❤️ Popular' },
@@ -1227,21 +1227,21 @@ export default function RoomPage() {
       // Predefined popular songs that match user preferences (Arijit, Zingaat, Coldplay)
       const matchedTracks = [
         {
-          videoId: 'Umqb9SGs5K8',
+          videoId: 'IJq0yyWug1k',
           title: 'Arijit Singh - Tum Hi Ho (Aashiqui 2)',
-          thumbnail: 'https://img.youtube.com/vi/Umqb9SGs5K8/hqdefault.jpg',
+          thumbnail: 'https://img.youtube.com/vi/IJq0yyWug1k/hqdefault.jpg',
           duration: 260000,
         },
         {
-          videoId: '284Ov7ysnyo',
+          videoId: 'cNI9akBV0TE',
           title: 'Arijit Singh - Channa Mereya (Ae Dil Hai Mushkil)',
-          thumbnail: 'https://img.youtube.com/vi/284Ov7ysnyo/hqdefault.jpg',
+          thumbnail: 'https://img.youtube.com/vi/cNI9akBV0TE/hqdefault.jpg',
           duration: 290000,
         },
         {
-          videoId: '8w_yL4U10ig',
+          videoId: '2gcsgfzqN8k',
           title: 'Ajay-Atul - Zingaat (Sairat Marathi)',
-          thumbnail: 'https://img.youtube.com/vi/8w_yL4U10ig/hqdefault.jpg',
+          thumbnail: 'https://img.youtube.com/vi/2gcsgfzqN8k/hqdefault.jpg',
           duration: 220000,
         },
         {
@@ -1251,9 +1251,9 @@ export default function RoomPage() {
           duration: 240000,
         },
         {
-          videoId: 'Yykjpe592L4',
-          title: 'Coldplay - Hymn For The Weekend',
-          thumbnail: 'https://img.youtube.com/vi/Yykjpe592L4/hqdefault.jpg',
+          videoId: 'QtXby3twMmI',
+          title: 'Coldplay - Adventure of a Lifetime',
+          thumbnail: 'https://img.youtube.com/vi/QtXby3twMmI/hqdefault.jpg',
           duration: 260000,
         },
       ];
@@ -1308,8 +1308,8 @@ export default function RoomPage() {
       />
 
       {/* Header */}
-      <header className="surface-header mobile-hdr min-h-14 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-2 sm:px-4 py-1 sm:py-0 shrink-0 z-30">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+      <header className="surface-header mobile-hdr min-h-14 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2 gap-x-2 px-2.5 sm:px-4 py-2 sm:py-0 shrink-0 z-30">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 order-1">
           <button
             onClick={() => setLocation('/lobby')}
             className="chip-pop p-2 rounded-xl hover:bg-white/5 border border-white/8 shrink-0"
@@ -1347,7 +1347,7 @@ export default function RoomPage() {
           </div>
         </div>
 
-        <div className="mobile-hdr-right flex flex-wrap items-center justify-end gap-1 sm:gap-2 w-full sm:w-auto shrink-0">
+        <div className="mobile-hdr-right flex items-center justify-center sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0 order-3 sm:order-2">
           {/* Invite tile: code + share + QR in one unit */}
           <ShareRoomTile
             roomName={activeRoom.name || 'Music Room'}
@@ -1357,20 +1357,22 @@ export default function RoomPage() {
             onShare={copyInvite}
             accentHue={moodHue}
           />
+        </div>
 
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 order-2 sm:order-3">
           {/* Who's in — click the count to see every member by name */}
           <div ref={membersRef} className="relative">
             <button
               type="button"
               onClick={() => setShowMembers((v) => !v)}
-              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-2xl border border-white/10 chip-pop text-left"
+              className="flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2 sm:pr-2.5 py-1 rounded-2xl border border-white/10 chip-pop text-left"
               style={{
                 background: 'linear-gradient(150deg, rgba(0,212,212,0.14), rgba(255,255,255,0.03) 55%, rgba(59,130,246,0.12))',
                 boxShadow: '0 8px 22px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1)',
               }}
               title={`${members.length} listening — tap to see who`}
             >
-              <div className="hidden sm:flex items-center -space-x-2">
+              <div className="flex items-center -space-x-2">
                 {members.slice(0, 3).map((m) => (
                   <span
                     key={m.userId}
@@ -1505,15 +1507,16 @@ export default function RoomPage() {
             <button
               type="button"
               onClick={() => setShowSettings((v) => !v)}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white/80 transition-all duration-300 hover:-translate-y-0.5 hover:text-white"
+              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold text-white/80 transition-all duration-300 hover:-translate-y-0.5 hover:text-white"
               style={{
                 background: 'linear-gradient(160deg, rgba(59,130,246,0.22), rgba(30,58,138,0.14))',
                 border: '1px solid rgba(96,165,250,0.32)',
               }}
               title="Room settings — manage members, permissions and room"
+              aria-label="Room settings"
             >
               <Settings className="w-3.5 h-3.5" />
-              Settings
+              <span className="hidden sm:inline">Settings</span>
             </button>
           )}
 
@@ -1521,16 +1524,17 @@ export default function RoomPage() {
           {isHost && (
             <button
               onClick={handleCloseRoom}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-red-300 transition-all duration-300 hover:-translate-y-0.5 hover:text-red-200"
+              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold text-red-300 transition-all duration-300 hover:-translate-y-0.5 hover:text-red-200"
               style={{
                 background: 'linear-gradient(160deg, rgba(239,68,68,0.22), rgba(127,29,29,0.14))',
                 border: '1px solid rgba(248,113,113,0.32)',
                 boxShadow: '0 4px 0 rgba(127,29,29,0.55), 0 8px 20px rgba(239,68,68,0.22), inset 0 1px 0 rgba(255,255,255,0.14)',
               }}
               title="End session for all users"
+              aria-label="End Session"
             >
               <LogOut className="w-3.5 h-3.5" />
-              End Session
+              <span className="hidden sm:inline">End Session</span>
             </button>
           )}
 

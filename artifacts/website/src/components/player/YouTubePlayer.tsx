@@ -321,6 +321,7 @@ export function YouTubePlayer({
         playsinline: 1,
         fs: 1,
         iv_load_policy: 3,
+        cc_load_policy: 1,
         enablejsapi: 1,
         origin: typeof window !== 'undefined' ? window.location.origin : undefined,
       },

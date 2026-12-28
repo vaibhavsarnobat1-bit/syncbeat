@@ -105,7 +105,7 @@ export const Music3DCanvas = React.memo(function Music3DCanvas({
        NEBULA — aurora ribbons, glow orbs, starfield
        ════════════════════════════════════════════════════ */
     if (mode === 'nebula') {
-      const stars: NebulaStar[] = Array.from({ length: isMobile ? 40 : 90 }, () => ({
+      const stars: NebulaStar[] = Array.from({ length: isMobile ? 20 : 90 }, () => ({
         x: Math.random(),
         y: Math.random(),
         r: Math.random() * 1.2 + 0.3,
@@ -115,10 +115,10 @@ export const Music3DCanvas = React.memo(function Music3DCanvas({
       }));
 
       const orbHues = [186, 200, 217, 262, 300, 330, 190];
-      const orbs: NebulaOrb[] = Array.from({ length: isMobile ? 3 : 6 }, (_, i) => ({
+      const orbs: NebulaOrb[] = Array.from({ length: isMobile ? 2 : 6 }, (_, i) => ({
         bx: 0.12 + Math.random() * 0.76,
         by: 0.18 + Math.random() * 0.64,
-        r: (isMobile ? 50 : 70) + Math.random() * (isMobile ? 70 : 130),
+        r: (isMobile ? 55 : 70) + Math.random() * (isMobile ? 65 : 130),
         hue: orbHues[i % orbHues.length],
         phase: Math.random() * Math.PI * 2,
         dx: 30 + Math.random() * 55,
@@ -127,13 +127,22 @@ export const Music3DCanvas = React.memo(function Music3DCanvas({
       }));
 
       const ribbonHues = [186, 208, 258, 318];
+      const ribbonCount = isMobile ? 2 : 4;
+      const xStep = isMobile ? 28 : 12;
+      const minFrameGap = isMobile ? 50 : 0; // ~20fps on mobile to eliminate lag
+      let lastFrameAt = 0;
       let time = 0;
       let liveShift = hueShiftRef.current;
 
-      const renderNebula = () => {
+      const renderNebula = (now = 0) => {
         if (!ctx || !canvas) return;
+        if (document.hidden || (minFrameGap && now - lastFrameAt < minFrameGap)) {
+          animId = requestAnimationFrame(renderNebula);
+          return;
+        }
+        lastFrameAt = now;
 
-        time += 0.014 * speed * (isPlaying ? 1 : 0.45);
+        time += (isMobile ? 0.032 : 0.014) * speed * (isPlaying ? 1 : 0.45);
         liveShift += (hueShiftRef.current - liveShift) * 0.02;
 
         mouseRef.current.x += (mouseRef.current.targetX - mouseRef.current.x) * 0.04;
@@ -143,15 +152,15 @@ export const Music3DCanvas = React.memo(function Music3DCanvas({
 
         ctx.clearRect(0, 0, width, height);
 
-        // 1. Flowing aurora ribbons
-        for (let w = 0; w < 4; w++) {
+        // 1. Flowing aurora ribbons (skip expensive ctx.filter blur on mobile)
+        for (let w = 0; w < ribbonCount; w++) {
           const hue = ribbonHues[w] + liveShift;
           const baseY =
-            height * (0.26 + w * 0.17) + my * 16 * (0.5 + w * 0.3);
+            height * (0.26 + w * (isMobile ? 0.34 : 0.17)) + my * 16 * (0.5 + w * 0.3);
           const amp = (isPlaying ? 46 : 26) + w * 12;
 
           ctx.beginPath();
-          for (let x = 0; x <= width; x += 12) {
+          for (let x = 0; x <= width; x += xStep) {
             const y =
               baseY +
               Math.sin(x * 0.0021 + time * (0.9 + w * 0.22) + w * 1.7) * amp +
@@ -170,9 +179,9 @@ export const Music3DCanvas = React.memo(function Music3DCanvas({
           ctx.strokeStyle = grad;
           ctx.lineWidth = 24 + w * 16;
           ctx.lineCap = 'round';
-          ctx.filter = 'blur(2px)';
+          if (!isMobile) ctx.filter = 'blur(2px)';
           ctx.stroke();
-          ctx.filter = 'none';
+          if (!isMobile) ctx.filter = 'none';
         }
 
         // 2. Drifting additive glow orbs

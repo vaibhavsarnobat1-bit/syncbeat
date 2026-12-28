@@ -1224,15 +1224,34 @@ html.dark {
   }
 }
 
-/* ── Issue 1: Mobile header — single row, everything fits ── */
+/* ── Mobile header layout + lag reduction ── */
 @media (max-width: 639px) {
-  .mobile-hdr { flex-wrap: nowrap !important; }
-  .mobile-hdr-right { width: auto !important; flex-wrap: nowrap !important; min-width: 0; }
-  .mobile-hdr-right > * { min-width: 0; }
-  .mobile-hdr h1 { max-width: 44vw; }
-  /* Shrink invite pill: smaller font, tighter pack, tighter letter spacing */
-  .mobile-hdr .pass-cell { font-size: 8px; }
-  .mobile-hdr .pass-cell + .pass-cell { margin-left: -0.5px; }
-  .mobile-hdr button[aria-label="Copy room code"] { padding-left: 1px; padding-right: 2px; }
+  .mobile-hdr h1 { max-width: 48vw; }
+  /* Lighten expensive backdrop blurs on mobile GPUs */
+  .surface-header,
+  .glass-panel,
+  .glass-card {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  /* Stop heavy infinite 3D/blur animations on the invite pass on mobile */
+  .pass-float-layer,
+  .pass-beam-layer,
+  .pass-scan-layer {
+    animation: none !important;
+    will-change: auto !important;
+  }
+  .pass-beam-layer {
+    filter: none !important;
+  }
+  /* Keep invite pass compact & centered without overlapping chars */
+  .mobile-hdr-right {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .mobile-hdr-right::-webkit-scrollbar {
+    display: none;
+  }
 }
 
