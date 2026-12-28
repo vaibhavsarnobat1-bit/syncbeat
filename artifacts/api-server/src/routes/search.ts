@@ -22,6 +22,12 @@ const ARTIST_MAPPING: Record<string, string> = {
   "sonu": "Sonu Nigam",
   "rahat": "Rahat Fateh Ali Khan",
   "honey": "Yo Yo Honey Singh",
+  "honey singh": "Yo Yo Honey Singh",
+  "yoyo": "Yo Yo Honey Singh",
+  "yo yo": "Yo Yo Honey Singh",
+  "hony": "Yo Yo Honey Singh",
+  "honysingh": "Yo Yo Honey Singh",
+  "yoyohoneysingh": "Yo Yo Honey Singh",
   "badshah": "Badshah",
   "badsha": "Badshah",
   "diljit": "Diljit Dosanjh",
@@ -60,7 +66,67 @@ const ARTIST_MAPPING: Record<string, string> = {
   "mc stan": "MC Stan",
   "talwinder": "Talwiinder",
   "talwiinder": "Talwiinder",
+  // Popular actors → their hit songs
+  "srk": "Shah Rukh Khan",
+  "shahrukh": "Shah Rukh Khan",
+  "shah rukh": "Shah Rukh Khan",
+  "salman": "Salman Khan",
+  "hrithik": "Hrithik Roshan",
+  "ranbir": "Ranbir Kapoor",
+  "ranveer": "Ranveer Singh",
+  "akshay": "Akshay Kumar",
+  "tiger": "Tiger Shroff",
+  "emraan": "Emraan Hashmi",
+  "imran hashmi": "Emraan Hashmi",
+  "allu arjun": "Allu Arjun",
+  "prabhas": "Prabhas",
+  "vijay": "Thalapathy Vijay",
+  "alia": "Alia Bhatt",
+  "deepika": "Deepika Padukone",
+  "katrina": "Katrina Kaif",
+  "shraddha": "Shraddha Kapoor",
 };
+
+// Simple Levenshtein distance for spelling-mistake correction (e.g. "arjeit" → "arijit", "honny" → "honey")
+function editDistance(a: string, b: string): number {
+  const dp: number[][] = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+function findFuzzyArtist(lower: string): { key: string; fullName: string } | null {
+  const compact = lower.replace(/\s+/g, "");
+  // 1. Exact key match first
+  for (const [key, fullName] of Object.entries(ARTIST_MAPPING)) {
+    if (lower === key || compact === key.replace(/\s+/g, "")) {
+      return { key, fullName };
+    }
+  }
+  // 2. Fuzzy single-word / full-query match for typos (distance <= 2)
+  const words = lower.split(/\s+/);
+  for (const [key, fullName] of Object.entries(ARTIST_MAPPING)) {
+    const keyCompact = key.replace(/\s+/g, "");
+    const maxDist = keyCompact.length >= 6 ? 2 : 1;
+    if (keyCompact.length >= 4 && editDistance(compact, keyCompact) <= maxDist) {
+      return { key, fullName };
+    }
+    if (words.length <= 2) {
+      for (const w of words) {
+        if (w.length >= 4 && editDistance(w, keyCompact) <= maxDist) {
+          return { key, fullName };
+        }
+      }
+    }
+  }
+  return null;
+}
 
 // Detect Devanagari (Hindi) script
 function isHindi(q: string): boolean {
@@ -78,11 +144,17 @@ function buildQuery(q: string): string {
   if (/^(punjabi|punjabi songs?|all punjabi songs?)$/.test(lower)) return "latest punjabi hit songs 2024 2025 songs";
   if (/^(bhojpuri|bhojpuri songs?)$/.test(lower)) return "superhit bhojpuri songs 2024 songs";
 
-  // Artist mapping: partial name or misspelling → canonical full name + songs
-  for (const [key, fullName] of Object.entries(ARTIST_MAPPING)) {
-    if (lower.includes(key)) {
-      return `${fullName} hit songs`;
+  // Artist/actor mapping: ONLY replace the whole query when the user typed the artist/actor alone.
+  // If they also typed a song title (e.g. "Kesariya Arijit Singh" or "Brown Rang Honey Singh"),
+  // KEEP the song title intact so search returns the exact song instead of generic hits!
+  const fuzzy = findFuzzyArtist(lower);
+  if (fuzzy) {
+    const wordCount = lower.split(/\s+/).length;
+    const keyWords = fuzzy.key.split(/\s+/).length;
+    if (wordCount <= keyWords) {
+      return `${fuzzy.fullName} hit songs`;
     }
+    return q.replace(new RegExp(fuzzy.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), fuzzy.fullName) + " song";
   }
 
   // Hindi Devanagari query
@@ -407,9 +479,10 @@ router.get("/", async (req, res) => {
   if (!q) { res.status(400).json({ error: "Query required" }); return; }
 
   try {
-    // Smart query → raw text → "<q> song": partial words or unusual spellings
-    // (e.g. "eetha") no longer end in an empty result list.
-    const candidates = Array.from(new Set([buildQuery(q), q, `${q} song`]));
+    // Smart fuzzy query → raw text → "<q> song" → "<q> official audio":
+    // ensures songs, singers, actors, and spelling mistakes always return results.
+    const smart = buildQuery(q);
+    const candidates = Array.from(new Set([smart, q, `${q} song`, `${q} hindi song`]));
     let videos: { videoId: string; title: string; thumbnail: string; duration: number; channel: string }[] = [];
     for (const candidate of candidates) {
       videos = await searchYT(candidate, 15);
@@ -417,6 +490,7 @@ router.get("/", async (req, res) => {
     }
     res.json({
       results: videos,
+      correctedQuery: smart !== q && smart !== `${q} songs` ? smart : undefined,
       ...(req.query.debug === "1" ? { debug: lastSearchDebug } : {}),
     });
   } catch (err) {
